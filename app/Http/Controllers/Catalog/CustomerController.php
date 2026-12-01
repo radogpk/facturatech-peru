@@ -24,7 +24,11 @@ class CustomerController extends Controller
     {
         $validated = $request->validate([
             'doc_type' => ['required', 'in:1,6'],
-            'doc_number' => ['required', 'string', 'max:15'],
+            'doc_number' => [
+                'required',
+                'string',
+                $request->input('doc_type') === '6' ? 'digits:11' : 'digits:8',
+            ],
         ]);
 
         return response()->json($lookup->findOrFetch($validated['doc_type'], $validated['doc_number']));

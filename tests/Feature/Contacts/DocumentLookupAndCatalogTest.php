@@ -140,6 +140,66 @@ test('http document lookup adapter queries ruc and dni endpoints and handles fai
     expect($adapter->lookup('1', '99999999'))->toBeNull();
 });
 
+test('lookup rejects invalid doc_number formats with 422 and adapter guards malformed input', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->getJson('/customers/lookup?doc_type=6&doc_number=' . urlencode('../other'))
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['doc_number']);
+
+    $this->actingAs($user)
+        ->getJson('/customers/lookup?doc_type=6&doc_number=12345678')
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['doc_number']);
+
+    $this->actingAs($user)
+        ->getJson('/customers/lookup?doc_type=1&doc_number=20555555555')
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['doc_number']);
+
+    Http::fake();
+    config()->set('services.peru_api.base_url', 'https://api.peru.test/v1');
+    config()->set('services.peru_api.token', 'secret-token');
+
+    $adapter = app(HttpDocumentLookupAdapter::class);
+    expect($adapter->lookup('6', '../secret'))->toBeNull()
+        ->and($adapter->lookup('9', '20555555555'))->toBeNull()
+        ->and($adapter->lookup('1', '123'))->toBeNull();
+
+    Http::assertNothingSent();
+});
+
+test('lookup falls back to manual_fallback when external API returns 200 non-array or non-json body', function () {
+    config()->set('services.peru_api.base_url', 'https://api.peru.test/v1');
+    config()->set('services.peru_api.token', 'secret-token');
+
+    Http::fake([
+        'https://api.peru.test/v1/ruc/20888888888' => Http::response('<html>Gateway Maintenance</html>', 200, ['Content-Type' => 'text/html']),
+        'https://api.peru.test/v1/dni/87654321' => Http::response(json_encode('scalar-string'), 200, ['Content-Type' => 'application/json']),
+    ]);
+
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->getJson('/customers/lookup?doc_type=6&doc_number=20888888888')
+        ->assertOk()
+        ->assertJson([
+            'found' => false,
+            'manual_fallback' => true,
+            'data' => null,
+        ]);
+
+    $this->actingAs($user)
+        ->getJson('/customers/lookup?doc_type=1&doc_number=87654321')
+        ->assertOk()
+        ->assertJson([
+            'found' => false,
+            'manual_fallback' => true,
+            'data' => null,
+        ]);
+});
+
 test('company can store and update tenant-scoped customers', function () {
     $companyA = Company::factory()->create();
     $companyB = Company::factory()->create();

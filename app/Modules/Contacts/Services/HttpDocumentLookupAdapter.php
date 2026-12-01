@@ -10,6 +10,15 @@ class HttpDocumentLookupAdapter implements DocumentLookupInterface
 {
     public function lookup(string $docType, string $docNumber): ?LookupResultDto
     {
+        if (!in_array($docType, ['1', '6'], true) || !ctype_digit($docNumber)) {
+            return null;
+        }
+
+        $expectedLength = $docType === '6' ? 11 : 8;
+        if (strlen($docNumber) !== $expectedLength) {
+            return null;
+        }
+
         $baseUrl = rtrim((string) config('services.peru_api.base_url'), '/');
         $token = (string) config('services.peru_api.token');
 
@@ -17,7 +26,8 @@ class HttpDocumentLookupAdapter implements DocumentLookupInterface
             return null;
         }
 
-        $endpoint = $docType === '6' ? "{$baseUrl}/ruc/{$docNumber}" : "{$baseUrl}/dni/{$docNumber}";
+        $encodedDoc = rawurlencode($docNumber);
+        $endpoint = $docType === '6' ? "{$baseUrl}/ruc/{$encodedDoc}" : "{$baseUrl}/dni/{$encodedDoc}";
         $response = Http::timeout(4)->withToken($token)->get($endpoint);
 
         if (!$response->successful()) {
@@ -25,6 +35,10 @@ class HttpDocumentLookupAdapter implements DocumentLookupInterface
         }
 
         $json = $response->json();
+        if (!is_array($json)) {
+            return null;
+        }
+
         $name = $json['nombre_o_razon_social'] ?? $json['nombreCompleto'] ?? $json['razonSocial'] ?? null;
         if (!$name) {
             return null;
