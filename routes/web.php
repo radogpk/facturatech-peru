@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Tenancy\CompanySettingsController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -11,6 +12,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('dashboard', function () {
         return Inertia::render('dashboard');
     })->name('dashboard');
+
+    Route::get('/settings/company', [CompanySettingsController::class, 'edit'])->name('settings.company.edit');
+    Route::post('/settings/company', [CompanySettingsController::class, 'update'])->name('settings.company.update');
 });
 
 require __DIR__.'/settings.php';
