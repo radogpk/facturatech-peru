@@ -175,6 +175,9 @@ test('buildAndSign generates signed UBL 2.1 XML with detraction node and QR payl
         ->and($verifier->verifyXml($result->xmlContent))->toBeTrue()
         ->and($result->xmlContent)->toContain('1001')
         ->and($result->xmlContent)->toContain('00-000-123456')
+        ->and($result->xmlContent)->toContain('languageLocaleID="1000"')
+        ->and($result->xmlContent)->toContain('languageLocaleID="2006"')
+        ->and($result->xmlContent)->toContain('Operación sujeta a detracción')
         ->and($result->hashCpe)->not->toBeEmpty()
         ->and($result->qrPayload)->toContain('20600123456|01|F001|15|152.54|1000.00|2026-12-01|6|20100000001|');
 });
@@ -222,7 +225,8 @@ test('buildAndSign generates signed Credit Note XML referencing parent document'
 
     expect($result->xmlContent)->toContain('<CreditNote')
         ->and($result->xmlContent)->toContain('F001-15')
-        ->and($result->xmlContent)->toContain('ANULACION DE LA OPERACION');
+        ->and($result->xmlContent)->toContain('ANULACION DE LA OPERACION')
+        ->and($result->xmlContent)->not->toContain('languageLocaleID="2006"');
 });
 
 test('buildAndSign generates signed Boleta XML with exonerated items and throws when pem is missing', function () {
@@ -266,6 +270,7 @@ test('buildAndSign generates signed Boleta XML with exonerated items and throws 
         ->and($result->xmlContent)->toContain('>03</cbc:InvoiceTypeCode>')
         ->and($result->xmlContent)->toContain('>9997</cbc:ID>')
         ->and($result->xmlContent)->not->toContain('Detraccion')
+        ->and($result->xmlContent)->not->toContain('languageLocaleID="2006"')
         ->and($result->qrPayload)->toContain('20600123456|03|B001|7|0.00|200.00|2026-12-01|1|12345678|');
 
     $unconfigured = Company::factory()->create(['cdt_pem_path' => null]);
@@ -356,6 +361,16 @@ test('sendSignedXml sends zipped XML to configured endpoint and maps CDR and SOA
     expect($resNoCdr->outcome)->toBe(SunatSendOutcome::TransientFailure)
         ->and($resNoCdr->code)->toBe('CDR');
 
+    // SoapFault with empty faultstring falls back to default connection error message
+    $recordedEmptyFault = [];
+    $gatewayEmptyFault = makeGatewayWithFakeSoap(function () {
+        throw new SoapFault('soap-env:Server.0130', '');
+    }, $recordedEmptyFault);
+    $resEmptyFault = $gatewayEmptyFault->sendSignedXml($companyBeta, '20600123456-01-F001-15', '<Invoice/>');
+    expect($resEmptyFault->outcome)->toBe(SunatSendOutcome::TransientFailure)
+        ->and($resEmptyFault->code)->toBe('0130')
+        ->and($resEmptyFault->message)->toBe('[0130] Error de conexión con SUNAT');
+
     // Unexpected transport exception -> TransientFailure HTTP
     $recordedErr = [];
     $gatewayErr = makeGatewayWithFakeSoap(function () {
@@ -432,6 +447,90 @@ test('consultCdr guards beta environment and retrieves production CDR or handles
     $faultRes = $gatewayFault->consultCdr($companyProd, '01', 'F001', 15);
     expect($faultRes->outcome)->toBe(SunatSendOutcome::TransientFailure)
         ->and($faultRes->code)->toBe('0130');
+
+    // Prod 100..1999 exception statusCode without CDR content preserves statusMessage instead of empty string
+    $recordedNotFound = [];
+    $gatewayNotFound = makeGatewayWithFakeSoap(fn () => (object) [
+        'statusCdr' => (object) [
+            'statusCode' => '0127',
+            'statusMessage' => 'El ticket no existe',
+        ],
+    ], $recordedNotFound);
+    $notFoundRes = $gatewayNotFound->consultCdr($companyProd, '01', 'F001', 15);
+    expect($notFoundRes->outcome)->toBe(SunatSendOutcome::TransientFailure)
+        ->and($notFoundRes->code)->toBe('0127')
+        ->and($notFoundRes->message)->toBe('El ticket no existe');
+});
+
+test('createSoapClient enables TLS server certificate verification and optional CA bundle', function () {
+    $gateway = new class extends GreenterSunatGateway
+    {
+        public function exposeSoapClient(?string $wsdl = null): SoapClient
+        {
+            return $this->createSoapClient($wsdl);
+        }
+    };
+
+    $client = $gateway->exposeSoapClient();
+    $context = ((array) $client)["\0SoapClient\0_stream_context"];
+    $sslOptions = stream_context_get_options($context)['ssl'] ?? [];
+
+    expect($sslOptions['verify_peer'] ?? null)->toBeTrue()
+        ->and($sslOptions['verify_peer_name'] ?? null)->toBeTrue()
+        ->and($sslOptions['allow_self_signed'] ?? null)->toBeFalse()
+        ->and($sslOptions)->not->toHaveKey('cafile');
+
+    config()->set('services.sunat.ca_bundle', '/etc/ssl/certs/sunat-ca.pem');
+    $clientWithCa = $gateway->exposeSoapClient(WsdlProvider::getConsultPath());
+    $contextWithCa = ((array) $clientWithCa)["\0SoapClient\0_stream_context"];
+    $sslOptionsWithCa = stream_context_get_options($contextWithCa)['ssl'] ?? [];
+
+    expect($sslOptionsWithCa['verify_peer'] ?? null)->toBeTrue()
+        ->and($sslOptionsWithCa['cafile'] ?? null)->toBe('/etc/ssl/certs/sunat-ca.pem');
+});
+
+test('buildAndSign attaches legend 2006 for 1001 operation without detraction block and omits it for standard 0101 invoice', function () {
+    Storage::fake('local');
+    $company = Company::factory()->create([
+        'ruc' => '20600123456',
+        'cdt_pem_path' => 'tenants/1/cert.pem',
+    ]);
+    Storage::disk('local')->put('tenants/1/cert.pem', generateTestPem());
+
+    $gateway = new GreenterSunatGateway;
+    $basePayload = [
+        'doc_type' => '01',
+        'series' => 'F001',
+        'number' => 20,
+        'issue_date' => '2026-12-01',
+        'subtotal' => 100.00,
+        'igv' => 18.00,
+        'total' => 118.00,
+        'customer' => [
+            'doc_type' => '6',
+            'doc_number' => '20100000001',
+            'name' => 'CLIENTE CORP SAC',
+        ],
+        'items' => [
+            [
+                'unit_code' => 'NIU',
+                'description' => 'Producto estándar',
+                'quantity' => 1,
+                'unit_value' => 100.00,
+                'unit_price' => 118.00,
+                'igv_type' => '10',
+                'igv_amount' => 18.00,
+                'line_total' => 118.00,
+            ],
+        ],
+    ];
+
+    $regular = $gateway->buildAndSign($company, array_merge($basePayload, ['operation_type' => '0101']));
+    $detractionOp = $gateway->buildAndSign($company, array_merge($basePayload, ['operation_type' => '1001', 'number' => 21]));
+
+    expect($regular->xmlContent)->not->toContain('languageLocaleID="2006"')
+        ->and($detractionOp->xmlContent)->toContain('languageLocaleID="2006"')
+        ->and($detractionOp->xmlContent)->toContain('Operación sujeta a detracción');
 });
 
 test('app container resolves SunatGatewayInterface to GreenterSunatGateway', function () {

@@ -66,17 +66,25 @@ class GreenterSunatGateway implements SunatGatewayInterface
         }
 
         $currencyLabel = $currency === 'USD' ? 'DOLARES AMERICANOS' : 'SOLES';
+        $legends = [
+            (new Legend)
+                ->setCode('1000')
+                ->setValue('SON '.number_format((float) $payload['total'], 2, '.', '').' '.$currencyLabel),
+        ];
+
+        if ($payload['doc_type'] === '01' && (($payload['operation_type'] ?? '0101') === '1001' || ! empty($payload['detraction']))) {
+            $legends[] = (new Legend)
+                ->setCode('2006')
+                ->setValue('Operación sujeta a detracción');
+        }
+
         $doc->setMtoIGV((float) $payload['igv'])
             ->setTotalImpuestos((float) $payload['igv'])
             ->setValorVenta(round((float) $payload['subtotal'], 2))
             ->setSubTotal((float) $payload['total'])
             ->setMtoImpVenta((float) $payload['total'])
             ->setDetails($details)
-            ->setLegends([
-                (new Legend)
-                    ->setCode('1000')
-                    ->setValue('SON '.number_format((float) $payload['total'], 2, '.', '').' '.$currencyLabel),
-            ]);
+            ->setLegends($legends);
 
         $xmlSigned = $see->getXmlSigned($doc);
         if (! is_string($xmlSigned) || $xmlSigned === '') {
@@ -116,8 +124,8 @@ class GreenterSunatGateway implements SunatGatewayInterface
 
             if (! $result || ! $result->isSuccess()) {
                 $error = $result?->getError();
-                $code = (string) ($error?->getCode() ?? 'SOAP');
-                $msg = (string) ($error?->getMessage() ?? 'Error de conexión con SUNAT');
+                $code = $error?->getCode() ?: 'SOAP';
+                $msg = $error?->getMessage() ?: 'Error de conexión con SUNAT';
 
                 return new SunatSendResult(
                     $this->classifier->classifyErrorCode($code),
@@ -158,15 +166,15 @@ class GreenterSunatGateway implements SunatGatewayInterface
 
                 return new SunatSendResult(
                     SunatSendOutcome::TransientFailure,
-                    (string) ($error?->getCode() ?? 'CDR'),
-                    (string) ($error?->getMessage() ?? 'No se pudo consultar el CDR')
+                    $error?->getCode() ?: $result->getCode() ?: 'CDR',
+                    $error?->getMessage() ?: $result->getMessage() ?: 'No se pudo consultar el CDR'
                 );
             }
 
             return $this->mapCdrResult(
                 $result,
-                (string) ($result->getCode() ?? 'CDR'),
-                (string) ($result->getMessage() ?? 'No se pudo consultar el CDR')
+                $result->getCode() ?: 'CDR',
+                $result->getMessage() ?: 'No se pudo consultar el CDR'
             );
         } catch (Throwable $e) {
             return new SunatSendResult(SunatSendOutcome::TransientFailure, 'HTTP', $e->getMessage());
@@ -175,7 +183,13 @@ class GreenterSunatGateway implements SunatGatewayInterface
 
     protected function createSoapClient(?string $wsdl = null): SoapClient
     {
-        return $wsdl !== null ? new SoapClient($wsdl) : new SoapClient;
+        $sslOptions = [];
+        $caBundle = config('services.sunat.ca_bundle');
+        if (is_string($caBundle) && $caBundle !== '') {
+            $sslOptions['cafile'] = $caBundle;
+        }
+
+        return SoapClient::createSecure($wsdl ?? '', $sslOptions);
     }
 
     private function configuredSoapClient(Company $company, string $endpoint, ?string $wsdl = null): SoapClient

@@ -40,4 +40,8 @@ return [
         'token' => env('PERU_API_TOKEN', ''),
     ],
 
+    'sunat' => [
+        'ca_bundle' => env('SUNAT_CA_BUNDLE'),
+    ],
+
 ];
