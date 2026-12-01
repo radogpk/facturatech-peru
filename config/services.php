@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'peru_api' => [
+        'base_url' => env('PERU_API_BASE_URL', ''),
+        'token' => env('PERU_API_TOKEN', ''),
+    ],
+
 ];
