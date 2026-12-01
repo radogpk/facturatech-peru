@@ -4,8 +4,10 @@ namespace App\Http\Controllers\ServiceDesk;
 
 use App\Http\Controllers\Controller;
 use App\Models\ServiceOrder;
+use App\Modules\ServiceDesk\Services\SequentialCodeGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -19,7 +21,7 @@ class ServiceOrderController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, SequentialCodeGenerator $codeGenerator): RedirectResponse
     {
         $companyId = $request->user()->company_id;
         $validated = $request->validate([
@@ -31,13 +33,14 @@ class ServiceOrderController extends Controller
             'estimated_total' => ['required', 'numeric', 'min:0'],
         ]);
 
-        $nextNumber = ServiceOrder::count() + 1;
-        ServiceOrder::create([
-            ...$validated,
-            'code' => sprintf('OS-%04d', $nextNumber),
-            'status' => 'received',
-            'received_at' => now(),
-        ]);
+        DB::transaction(function () use ($companyId, $validated, $codeGenerator): void {
+            ServiceOrder::create([
+                ...$validated,
+                'code' => $codeGenerator->next($companyId, ServiceOrder::class, 'OS'),
+                'status' => 'received',
+                'received_at' => now(),
+            ]);
+        });
 
         return redirect('/service-orders')->with('success', 'Orden registrada.');
     }
@@ -52,7 +55,9 @@ class ServiceOrderController extends Controller
         $order->update([
             'status' => $validated['status'],
             'diagnosis' => $validated['diagnosis'] ?? $order->diagnosis,
-            'delivered_at' => $validated['status'] === 'delivered' ? now() : $order->delivered_at,
+            'delivered_at' => $validated['status'] === 'delivered'
+                ? ($order->delivered_at ?? now())
+                : $order->delivered_at,
         ]);
 
         return back()->with('success', 'Estado actualizado.');

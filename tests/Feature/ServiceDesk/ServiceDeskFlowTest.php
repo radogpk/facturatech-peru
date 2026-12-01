@@ -288,3 +288,87 @@ test('quotation converts to prefilled invoice or boleta and enforces tenant isol
         ->patch("/service-orders/{$orderA->id}/status", ['status' => 'ready'])
         ->assertNotFound();
 });
+
+test('service order and quotation codes remain sequential across deletions and preserve delivered_at', function () {
+    $user = User::factory()->create();
+    $customer = Customer::factory()->create(['company_id' => $user->company_id]);
+
+    $this->actingAs($user)
+        ->post('/service-orders', [
+            'customer_id' => $customer->id,
+            'device_type' => 'Laptop',
+            'brand_model' => 'Dell Latitude',
+            'problem_description' => 'Batería',
+            'estimated_total' => 250.00,
+        ])
+        ->assertRedirect('/service-orders');
+
+    $this->actingAs($user)
+        ->post('/service-orders', [
+            'customer_id' => $customer->id,
+            'device_type' => 'PC',
+            'brand_model' => 'Custom',
+            'problem_description' => 'Fuente',
+            'estimated_total' => 300.00,
+        ])
+        ->assertRedirect('/service-orders');
+
+    $firstOrder = ServiceOrder::where('code', 'OS-0001')->firstOrFail();
+    $secondOrder = ServiceOrder::where('code', 'OS-0002')->firstOrFail();
+
+    $firstOrder->delete();
+
+    $this->actingAs($user)
+        ->post('/service-orders', [
+            'customer_id' => $customer->id,
+            'device_type' => 'Monitor',
+            'brand_model' => 'LG 27',
+            'problem_description' => 'No da imagen',
+            'estimated_total' => 180.00,
+        ])
+        ->assertRedirect('/service-orders');
+
+    expect(ServiceOrder::where('code', 'OS-0003')->exists())->toBeTrue();
+
+    $originalDeliveredAt = now()->subDay()->startOfSecond();
+    $secondOrder->update([
+        'status' => 'delivered',
+        'delivered_at' => $originalDeliveredAt,
+    ]);
+
+    $this->actingAs($user)
+        ->patch("/service-orders/{$secondOrder->id}/status", [
+            'status' => 'delivered',
+            'diagnosis' => 'Fuente reemplazada',
+        ])
+        ->assertRedirect();
+
+    expect($secondOrder->fresh()->delivered_at->equalTo($originalDeliveredAt))->toBeTrue();
+
+    $quotePayload = [
+        'customer_id' => $customer->id,
+        'valid_until' => now()->addDays(7)->toDateString(),
+        'items' => [
+            [
+                'unit_code' => 'ZZ',
+                'description' => 'Mantenimiento',
+                'quantity' => 1,
+                'unit_price' => 100.00,
+                'igv_type' => '10',
+            ],
+        ],
+    ];
+
+    $this->actingAs($user)->post('/quotations', $quotePayload)->assertRedirect('/quotations');
+    $this->actingAs($user)->post('/quotations', $quotePayload)->assertRedirect('/quotations');
+
+    $firstQuote = Quotation::where('code', 'COT-0001')->firstOrFail();
+    expect(Quotation::where('code', 'COT-0002')->exists())->toBeTrue();
+
+    $firstQuote->delete();
+
+    $this->actingAs($user)->post('/quotations', $quotePayload)->assertRedirect('/quotations');
+
+    expect(Quotation::where('code', 'COT-0003')->exists())->toBeTrue();
+});
+

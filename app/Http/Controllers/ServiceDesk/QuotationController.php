@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ServiceDesk;
 use App\Http\Controllers\Controller;
 use App\Models\Quotation;
 use App\Modules\ServiceDesk\Services\QuotationToInvoiceMapper;
+use App\Modules\ServiceDesk\Services\SequentialCodeGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,7 @@ class QuotationController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, SequentialCodeGenerator $codeGenerator): RedirectResponse
     {
         $companyId = $request->user()->company_id;
         $validated = $request->validate([
@@ -41,7 +42,7 @@ class QuotationController extends Controller
             'items.*.detraction_code' => ['nullable', 'string', 'max:4'],
         ]);
 
-        DB::transaction(function () use ($validated) {
+        DB::transaction(function () use ($companyId, $validated, $codeGenerator): void {
             $subtotal = 0.0;
             $igv = 0.0;
             $total = 0.0;
@@ -65,7 +66,7 @@ class QuotationController extends Controller
             $quotation = Quotation::create([
                 'customer_id' => $validated['customer_id'],
                 'service_order_id' => $validated['service_order_id'] ?? null,
-                'code' => sprintf('COT-%04d', Quotation::count() + 1),
+                'code' => $codeGenerator->next($companyId, Quotation::class, 'COT'),
                 'valid_until' => $validated['valid_until'],
                 'currency' => 'PEN',
                 'subtotal' => $subtotal,
