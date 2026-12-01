@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Http\Controllers\ServiceDesk;
+
+use App\Http\Controllers\Controller;
+use App\Models\ServiceOrder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class ServiceOrderController extends Controller
+{
+    public function index(): Response
+    {
+        return Inertia::render('ServiceOrders/Index', [
+            'orders' => ServiceOrder::with('customer')->latest()->get(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $companyId = $request->user()->company_id;
+        $validated = $request->validate([
+            'customer_id' => ['required', Rule::exists('customers', 'id')->where('company_id', $companyId)],
+            'device_type' => ['required', 'string', 'max:60'],
+            'brand_model' => ['required', 'string', 'max:120'],
+            'serial_number' => ['nullable', 'string', 'max:80'],
+            'problem_description' => ['required', 'string'],
+            'estimated_total' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        $nextNumber = ServiceOrder::count() + 1;
+        ServiceOrder::create([
+            ...$validated,
+            'code' => sprintf('OS-%04d', $nextNumber),
+            'status' => 'received',
+            'received_at' => now(),
+        ]);
+
+        return redirect('/service-orders')->with('success', 'Orden registrada.');
+    }
+
+    public function updateStatus(Request $request, ServiceOrder $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', 'in:received,diagnosing,waiting_parts,ready,delivered,cancelled'],
+            'diagnosis' => ['nullable', 'string'],
+        ]);
+
+        $order->update([
+            'status' => $validated['status'],
+            'diagnosis' => $validated['diagnosis'] ?? $order->diagnosis,
+            'delivered_at' => $validated['status'] === 'delivered' ? now() : $order->delivered_at,
+        ]);
+
+        return back()->with('success', 'Estado actualizado.');
+    }
+}

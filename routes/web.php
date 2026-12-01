@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Catalog\CustomerController;
 use App\Http\Controllers\Catalog\ItemController;
+use App\Http\Controllers\ServiceDesk\QuotationController;
+use App\Http\Controllers\ServiceDesk\ServiceOrderController;
 use App\Http\Controllers\Tenancy\CompanySettingsController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -24,6 +26,14 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/items', [ItemController::class, 'index'])->name('items.index');
     Route::post('/items', [ItemController::class, 'store'])->name('items.store');
+
+    Route::get('/service-orders', [ServiceOrderController::class, 'index'])->name('service-orders.index');
+    Route::post('/service-orders', [ServiceOrderController::class, 'store'])->name('service-orders.store');
+    Route::patch('/service-orders/{order}/status', [ServiceOrderController::class, 'updateStatus'])->name('service-orders.status');
+
+    Route::get('/quotations', [QuotationController::class, 'index'])->name('quotations.index');
+    Route::post('/quotations', [QuotationController::class, 'store'])->name('quotations.store');
+    Route::get('/quotations/{quotation}/convert', [QuotationController::class, 'convert'])->name('quotations.convert');
 });
 
 require __DIR__.'/settings.php';
