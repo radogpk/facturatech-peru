@@ -154,7 +154,11 @@ test('authenticated operational and catalog pages render expected Inertia compon
     $this->actingAs($user)
         ->get('/invoices')
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('Invoices/Index')->has('invoices', 1));
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Invoices/Index')
+            ->has('invoices', 1)
+            ->where('invoices.0.issue_date', now()->toDateString())
+        );
 
     $this->actingAs($user)
         ->get('/invoices/create')
@@ -178,7 +182,11 @@ test('authenticated operational and catalog pages render expected Inertia compon
     $this->actingAs($user)
         ->get('/quotations')
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('Quotations/Index')->has('quotations', 1));
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Quotations/Index')
+            ->has('quotations', 1)
+            ->where('quotations.0.valid_until', now()->addDays(7)->toDateString())
+        );
 
     $this->actingAs($user)
         ->get('/quotations/create')

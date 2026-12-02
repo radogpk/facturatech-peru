@@ -111,6 +111,7 @@ export interface Invoice {
     igv: number;
     total: number;
     hash_cpe: string;
+    cdr_path?: string | null;
     sunat_status: string;
     sunat_code?: string | null;
     sunat_message?: string | null;
@@ -176,7 +177,7 @@ export interface SeriesItem {
 }
 
 export interface CompanySettings {
-    id: number;
+    id: number | null;
     ruc: string;
     razon_social: string;
     nombre_comercial?: string | null;

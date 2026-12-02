@@ -27,6 +27,17 @@ export default function ServiceOrdersIndex({ orders }: { orders: ServiceOrder[] 
         );
     };
 
+    const handleSaveDiagnosis = (order: ServiceOrder) => {
+        router.patch(
+            `/service-orders/${order.id}/status`,
+            {
+                status: order.status,
+                diagnosis: diagnoses[order.id] ?? order.diagnosis ?? '',
+            },
+            { preserveScroll: true },
+        );
+    };
+
     return (
         <AppLayout>
             <Head title="Órdenes Tech" />
@@ -51,10 +62,7 @@ export default function ServiceOrdersIndex({ orders }: { orders: ServiceOrder[] 
                         </div>
                     ) : (
                         orders.map((order) => (
-                            <div
-                                key={order.id}
-                                className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
-                            >
+                            <div key={order.id} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
                                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                     <div>
                                         <div className="flex flex-wrap items-center gap-2">
@@ -64,8 +72,7 @@ export default function ServiceOrdersIndex({ orders }: { orders: ServiceOrder[] 
                                             </span>
                                         </div>
                                         <div className="text-sm font-medium text-slate-800">
-                                            {order.device_type} · {order.brand_model}{' '}
-                                            {order.serial_number ? `(S/N: ${order.serial_number})` : ''}
+                                            {order.device_type} · {order.brand_model} {order.serial_number ? `(S/N: ${order.serial_number})` : ''}
                                         </div>
                                         <div className="text-xs text-slate-500">
                                             Cliente: {order.customer?.name} · Estimado: {formatPen(order.estimated_total)}
@@ -75,9 +82,7 @@ export default function ServiceOrdersIndex({ orders }: { orders: ServiceOrder[] 
                                     <div className="flex flex-wrap items-center gap-2">
                                         <select
                                             value={order.status}
-                                            onChange={(e) =>
-                                                handleStatusChange(order, e.target.value as ServiceOrder['status'])
-                                            }
+                                            onChange={(e) => handleStatusChange(order, e.target.value as ServiceOrder['status'])}
                                             className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium"
                                         >
                                             {Object.entries(statusLabels).map(([val, label]) => (
@@ -97,19 +102,23 @@ export default function ServiceOrdersIndex({ orders }: { orders: ServiceOrder[] 
 
                                 <div className="grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
                                     <div>
-                                        <span className="font-semibold text-slate-700">Falla reportada:</span>{' '}
-                                        {order.problem_description}
+                                        <span className="font-semibold text-slate-700">Falla reportada:</span> {order.problem_description}
                                     </div>
-                                    <div>
+                                    <div className="flex gap-2">
                                         <input
                                             type="text"
                                             value={diagnoses[order.id] ?? order.diagnosis ?? ''}
-                                            onChange={(e) =>
-                                                setDiagnoses((prev) => ({ ...prev, [order.id]: e.target.value }))
-                                            }
+                                            onChange={(e) => setDiagnoses((prev) => ({ ...prev, [order.id]: e.target.value }))}
                                             placeholder="Diagnóstico técnico..."
                                             className="w-full rounded-md border border-slate-200 px-2.5 py-1 text-xs"
                                         />
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSaveDiagnosis(order)}
+                                            className="shrink-0 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                        >
+                                            Guardar diagnóstico
+                                        </button>
                                     </div>
                                 </div>
                             </div>

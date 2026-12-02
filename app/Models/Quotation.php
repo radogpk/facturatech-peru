@@ -16,7 +16,7 @@ class Quotation extends Model
     protected function casts(): array
     {
         return [
-            'valid_until' => 'date',
+            'valid_until' => 'date:Y-m-d',
             'subtotal' => 'float',
             'igv' => 'float',
             'total' => 'float',

@@ -62,7 +62,9 @@ class ServiceOrderController extends Controller
 
         $order->update([
             'status' => $validated['status'],
-            'diagnosis' => $validated['diagnosis'] ?? $order->diagnosis,
+            'diagnosis' => array_key_exists('diagnosis', $validated)
+                ? $validated['diagnosis']
+                : $order->diagnosis,
             'delivered_at' => $validated['status'] === 'delivered'
                 ? ($order->delivered_at ?? now())
                 : $order->delivered_at,

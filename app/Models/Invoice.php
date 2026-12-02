@@ -16,7 +16,7 @@ class Invoice extends Model
     protected function casts(): array
     {
         return [
-            'issue_date' => 'date',
+            'issue_date' => 'date:Y-m-d',
             'issued_at' => 'datetime',
             'sunat_deadline_at' => 'datetime',
             'next_retry_at' => 'datetime',

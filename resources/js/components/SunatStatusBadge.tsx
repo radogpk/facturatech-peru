@@ -5,14 +5,11 @@ export function SunatStatusBadge({ status }: { status: string }) {
         pending_send: { label: 'Emitido (en cola SUNAT)', cls: 'bg-amber-100 text-amber-800' },
         sending: { label: 'Enviando a SUNAT', cls: 'bg-amber-100 text-amber-800' },
         pending_cdr_recovery: { label: 'Recuperando CDR', cls: 'bg-amber-100 text-amber-800' },
+        recovering_cdr: { label: 'Recuperando CDR', cls: 'bg-amber-100 text-amber-800' },
         rejected: { label: 'Requiere corrección', cls: 'bg-red-100 text-red-800' },
         failed_permanent: { label: 'Plazo vencido', cls: 'bg-red-100 text-red-800' },
     };
     const cfg = map[status] ?? { label: status, cls: 'bg-slate-100 text-slate-800' };
 
-    return (
-        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${cfg.cls}`}>
-            {cfg.label}
-        </span>
-    );
+    return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${cfg.cls}`}>{cfg.label}</span>;
 }

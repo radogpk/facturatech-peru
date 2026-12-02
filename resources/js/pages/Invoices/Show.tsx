@@ -25,12 +25,11 @@ export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
     const publicUrl = `${origin}/p/${invoice.public_token}`;
     const cleanDigits = phone.replace(/\D/g, '');
     const waPhone = cleanDigits.startsWith('51') && cleanDigits.length > 9 ? cleanDigits.slice(2) : cleanDigits;
-    const whatsappHref = `https://wa.me/51${waPhone}?text=${encodeURIComponent(publicUrl)}`;
+    const whatsappHref = `https://wa.me/${waPhone ? `51${waPhone}` : ''}?text=${encodeURIComponent(publicUrl)}`;
 
     const canRetry = ['pending_send', 'pending_cdr_recovery'].includes(invoice.sunat_status);
-    const canEmitCreditNote =
-        ['accepted', 'accepted_with_obs'].includes(invoice.sunat_status) && invoice.doc_type !== '07';
-    const cdrAvailable = ['accepted', 'accepted_with_obs'].includes(invoice.sunat_status);
+    const canEmitCreditNote = ['accepted', 'accepted_with_obs'].includes(invoice.sunat_status) && invoice.doc_type !== '07';
+    const cdrAvailable = ['accepted', 'accepted_with_obs'].includes(invoice.sunat_status) && Boolean(invoice.cdr_path);
 
     const handleCreditNote = (e: FormEvent) => {
         e.preventDefault();
@@ -45,8 +44,7 @@ export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
                     <div>
                         <div className="flex flex-wrap items-center gap-2">
                             <h1 className="text-xl font-bold text-slate-900">
-                                {docTitle[invoice.doc_type] ?? invoice.doc_type} {invoice.series}-
-                                {String(invoice.number).padStart(6, '0')}
+                                {docTitle[invoice.doc_type] ?? invoice.doc_type} {invoice.series}-{String(invoice.number).padStart(6, '0')}
                             </h1>
                             <SunatStatusBadge status={invoice.sunat_status} />
                         </div>
@@ -55,8 +53,7 @@ export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
                         </p>
                         {invoice.related_invoice && (
                             <p className="mt-1 text-xs text-slate-600">
-                                Modifica a: {invoice.related_invoice.series}-{invoice.related_invoice.number} (
-                                {invoice.credit_note_reason_desc})
+                                Modifica a: {invoice.related_invoice.series}-{invoice.related_invoice.number} ({invoice.credit_note_reason_desc})
                             </p>
                         )}
                     </div>
@@ -82,8 +79,7 @@ export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
 
                 {invoice.sunat_message && (
                     <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-xs">
-                        <span className="font-semibold text-slate-900">Respuesta SUNAT:</span>{' '}
-                        {invoice.sunat_code ? `[${invoice.sunat_code}] ` : ''}
+                        <span className="font-semibold text-slate-900">Respuesta SUNAT:</span> {invoice.sunat_code ? `[${invoice.sunat_code}] ` : ''}
                         {invoice.sunat_message}
                     </div>
                 )}
@@ -92,9 +88,7 @@ export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
                     <h2 className="text-sm font-semibold text-emerald-950">Entrega inmediata al cliente</h2>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                         <div className="flex-1">
-                            <label className="mb-1 block text-xs font-medium text-emerald-900">
-                                Teléfono WhatsApp (Perú +51)
-                            </label>
+                            <label className="mb-1 block text-xs font-medium text-emerald-900">Teléfono WhatsApp (Perú +51)</label>
                             <input
                                 type="tel"
                                 value={phone}
@@ -157,9 +151,8 @@ export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
 
                     {invoice.operation_type === '1001' && (
                         <div className="mb-3 rounded-lg bg-indigo-50 p-3 text-xs text-indigo-900">
-                            <strong>Detracción 12% Cód. {invoice.detraction_code ?? '020'}:</strong>{' '}
-                            {formatPen(invoice.detraction_amount ?? 0)} · Cuenta BN:{' '}
-                            {invoice.detraction_account ?? 'No configurada'}
+                            <strong>Detracción 12% Cód. {invoice.detraction_code ?? '020'}:</strong> {formatPen(invoice.detraction_amount ?? 0)} ·
+                            Cuenta BN: {invoice.detraction_account ?? 'No configurada'}
                         </div>
                     )}
 
@@ -223,9 +216,7 @@ export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
                                 <FormErrors errors={creditForm.errors} />
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <div>
-                                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                                            Motivo SUNAT
-                                        </label>
+                                        <label className="mb-1 block text-xs font-medium text-slate-600">Motivo SUNAT</label>
                                         <select
                                             value={creditForm.data.reason_code}
                                             onChange={(e) => creditForm.setData('reason_code', e.target.value)}
@@ -239,9 +230,7 @@ export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                                            Sustento
-                                        </label>
+                                        <label className="mb-1 block text-xs font-medium text-slate-600">Sustento</label>
                                         <input
                                             type="text"
                                             value={creditForm.data.reason_desc}

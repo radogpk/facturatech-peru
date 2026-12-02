@@ -11,20 +11,29 @@ use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
 
-function makeTestPkcs12(string $password): string
+function makeTestCertAndKey(string $cn = '20111111111'): array
 {
     $sslOptions = ['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA];
     $csrOptions = [];
-    $cnfPath = dirname(PHP_BINARY) . '/extras/ssl/openssl.cnf';
-    if (!getenv('OPENSSL_CONF') && is_file($cnfPath)) {
+    $cnfPath = dirname(PHP_BINARY).'/extras/ssl/openssl.cnf';
+    if (! getenv('OPENSSL_CONF') && is_file($cnfPath)) {
         $sslOptions['config'] = $cnfPath;
         $csrOptions['config'] = $cnfPath;
     }
 
     $privkey = openssl_pkey_new($sslOptions);
-    $csr = openssl_csr_new(['commonName' => '20111111111'], $privkey, $csrOptions);
+    $csr = openssl_csr_new(['commonName' => $cn], $privkey, $csrOptions);
     $x509 = openssl_csr_sign($csr, null, $privkey, 365, $csrOptions);
-    openssl_pkcs12_export($x509, $pfxOut, $privkey, $password);
+    openssl_pkey_export($privkey, $privPem, null, $sslOptions);
+    openssl_x509_export($x509, $certPem);
+
+    return ['pkey' => $privPem, 'cert' => $certPem, 'resource_key' => $privkey, 'resource_cert' => $x509];
+}
+
+function makeTestPkcs12(string $password): string
+{
+    $pair = makeTestCertAndKey();
+    openssl_pkcs12_export($pair['resource_cert'], $pfxOut, $pair['resource_key'], $password);
 
     return $pfxOut;
 }
@@ -142,4 +151,130 @@ test('company.configured middleware redirects unconfigured company and allows co
     $this->actingAs($user2)
         ->get('/_test/company-configured-check')
         ->assertOk();
+});
+
+test('installFromPem rejects mismatched certificate and private key pair', function () {
+    Storage::fake('local');
+    $company = Company::factory()->create();
+    $service = app(CertificateService::class);
+
+    $pairA = makeTestCertAndKey('20111111111');
+    $pairB = makeTestCertAndKey('20222222222');
+    $mismatchedPem = $pairA['pkey']."\n".$pairB['cert'];
+
+    expect(fn () => $service->installFromPem($company, $mismatchedPem))
+        ->toThrow(ValidationException::class);
+
+    expect($company->fresh()->cdt_pem_path)->toBeNull();
+});
+
+test('company settings update rolls back atomically on invalid pfx and rejects duplicate ruc', function () {
+    Storage::fake('local');
+
+    Company::factory()->create(['ruc' => '20999888777']);
+    $company = Company::factory()->create([
+        'ruc' => '20100000001',
+        'razon_social' => 'ORIGINAL SAC',
+        'sunat_sol_user' => 'ORIGINALUSER',
+        'cdt_pem_path' => null,
+    ]);
+    $admin = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
+
+    // Duplicate RUC validation
+    $this->actingAs($admin)
+        ->post('/settings/company', [
+            'ruc' => '20999888777',
+            'razon_social' => 'DUPLICATE RUC SAC',
+            'direccion' => 'AV. LIMA 100',
+            'ubigeo' => '150101',
+            'sunat_sol_user' => 'FACTURAD',
+            'sunat_env' => 'beta',
+        ])
+        ->assertSessionHasErrors('ruc');
+
+    // Invalid PFX rolls back company fields and does not seed series
+    $invalidPfx = UploadedFile::fake()->createWithContent('bad.pfx', makeTestPkcs12('correct-pass'));
+    $this->actingAs($admin)
+        ->post('/settings/company', [
+            'ruc' => '20600123456',
+            'razon_social' => 'SHOULD ROLLBACK SAC',
+            'direccion' => 'AV. WILSON 1020 LIMA',
+            'ubigeo' => '150101',
+            'sunat_sol_user' => 'NEWUSER',
+            'sunat_env' => 'beta',
+            'cdt_file' => $invalidPfx,
+            'cdt_password' => 'wrong-pass',
+        ])
+        ->assertSessionHasErrors('cdt_file');
+
+    $company->refresh();
+    expect($company->ruc)->toBe('20100000001')
+        ->and($company->razon_social)->toBe('ORIGINAL SAC')
+        ->and($company->sunat_sol_user)->toBe('ORIGINALUSER')
+        ->and($company->series()->count())->toBe(0);
+});
+
+test('newly registered user without company can view settings and complete initial onboarding atomically', function () {
+    Storage::fake('local');
+
+    $this->post('/register', [
+        'name' => 'Nuevo Emisor',
+        'email' => 'nuevo@techstore.pe',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+    ])->assertRedirect('/dashboard');
+
+    $user = User::where('email', 'nuevo@techstore.pe')->firstOrFail();
+    expect($user->company_id)->toBeNull();
+
+    $this->actingAs($user)
+        ->get('/settings/company')
+        ->assertOk();
+
+    // Failed onboarding with mismatched PEM must roll back company creation and leave company_id null
+    $pairA = makeTestCertAndKey('20600777888');
+    $pairB = makeTestCertAndKey('20600999000');
+    $badPemFile = UploadedFile::fake()->createWithContent('bad.pem', $pairA['pkey']."\n".$pairB['cert']);
+
+    $this->actingAs($user)
+        ->post('/settings/company', [
+            'ruc' => '20600777888',
+            'razon_social' => 'MI TIENDA TECH SAC',
+            'direccion' => 'JR. CAMANA 450',
+            'ubigeo' => '150101',
+            'sunat_sol_user' => 'MODDATOS',
+            'sunat_sol_pass' => 'moddatos',
+            'sunat_env' => 'beta',
+            'cdt_file' => $badPemFile,
+        ])
+        ->assertSessionHasErrors('cdt_file');
+
+    expect($user->fresh()->company_id)->toBeNull()
+        ->and(Company::where('ruc', '20600777888')->exists())->toBeFalse();
+
+    // Valid onboarding creates company, links user as admin, installs CDT, and seeds series
+    $goodPfx = UploadedFile::fake()->createWithContent('good.pfx', makeTestPkcs12('clave123'));
+    $this->actingAs($user)
+        ->post('/settings/company', [
+            'ruc' => '20600777888',
+            'razon_social' => 'MI TIENDA TECH SAC',
+            'direccion' => 'JR. CAMANA 450',
+            'ubigeo' => '150101',
+            'sunat_sol_user' => 'MODDATOS',
+            'sunat_sol_pass' => 'moddatos',
+            'sunat_env' => 'beta',
+            'cdt_file' => $goodPfx,
+            'cdt_password' => 'clave123',
+        ])
+        ->assertRedirect('/settings/company');
+
+    $user->refresh();
+    expect($user->company_id)->not->toBeNull()
+        ->and($user->role)->toBe('admin')
+        ->and($user->company->ruc)->toBe('20600777888')
+        ->and($user->company->cdt_pem_path)->not->toBeNull()
+        ->and($user->company->series()->count())->toBe(4);
+
+    $this->actingAs($user)->get('/customers')->assertOk();
+    $this->actingAs($user)->get('/invoices')->assertOk();
 });

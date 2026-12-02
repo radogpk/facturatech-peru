@@ -4,7 +4,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { calculateLiveTaxes, formatPen } from '@/lib/tax';
 import { Customer, InvoiceItem, InvoicePrefill, Item } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, KeyboardEvent, useMemo, useState } from 'react';
 
 interface InvoicesCreateProps {
     customers: Customer[];
@@ -56,10 +56,7 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
     });
 
     const summary = useMemo(() => calculateLiveTaxes(data.doc_type, data.items), [data.doc_type, data.items]);
-    const selectedCustomer = useMemo(
-        () => customers.find((c) => c.id === data.customer_id),
-        [customers, data.customer_id],
-    );
+    const selectedCustomer = useMemo(() => customers.find((c) => c.id === data.customer_id), [customers, data.customer_id]);
 
     const addFromCatalog = () => {
         const catalogItem = items.find((item) => item.id === Number(selectedCatalogItemId));
@@ -76,8 +73,7 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
             is_detraction_eligible: Boolean(catalogItem.is_detraction_eligible),
             detraction_code: catalogItem.detraction_code ?? null,
         };
-        const replaceFirstEmpty =
-            data.items.length === 1 && !data.items[0].description && Number(data.items[0].unit_price) === 0;
+        const replaceFirstEmpty = data.items.length === 1 && !data.items[0].description && Number(data.items[0].unit_price) === 0;
         setData('items', replaceFirstEmpty ? [nextLine] : [...data.items, nextLine]);
         setSelectedCatalogItemId('');
     };
@@ -101,13 +97,25 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
 
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
+        if (step !== 3) {
+            return;
+        }
         post('/invoices');
+    };
+
+    const handleFormKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
+        if (e.key === 'Enter') {
+            const target = e.target as HTMLElement;
+            if (target.tagName === 'INPUT' || target.tagName === 'SELECT') {
+                e.preventDefault();
+            }
+        }
     };
 
     return (
         <AppLayout>
             <Head title="Emitir Comprobante" />
-            <form onSubmit={handleSubmit} className="mx-auto max-w-3xl space-y-5">
+            <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} className="mx-auto max-w-3xl space-y-5">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h1 className="text-xl font-bold text-slate-900">Emisión Rápida SUNAT</h1>
@@ -124,9 +132,7 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
                                 type="button"
                                 onClick={() => setStep(s)}
                                 className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                                    step === s
-                                        ? 'bg-slate-900 text-white'
-                                        : 'bg-white text-slate-600 ring-1 ring-slate-200'
+                                    step === s ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'
                                 }`}
                             >
                                 Paso {s}
@@ -146,9 +152,7 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
                                 type="button"
                                 onClick={() => setData('doc_type', '01')}
                                 className={`rounded-lg border p-3 text-left ${
-                                    data.doc_type === '01'
-                                        ? 'border-slate-900 bg-slate-900 text-white'
-                                        : 'border-slate-200 bg-white text-slate-800'
+                                    data.doc_type === '01' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-800'
                                 }`}
                             >
                                 <div className="text-sm font-bold">Factura (01)</div>
@@ -158,9 +162,7 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
                                 type="button"
                                 onClick={() => setData('doc_type', '03')}
                                 className={`rounded-lg border p-3 text-left ${
-                                    data.doc_type === '03'
-                                        ? 'border-slate-900 bg-slate-900 text-white'
-                                        : 'border-slate-200 bg-white text-slate-800'
+                                    data.doc_type === '03' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-800'
                                 }`}
                             >
                                 <div className="text-sm font-bold">Boleta (03)</div>
@@ -227,9 +229,7 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
                                 <div key={index} className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
                                     <div className="grid gap-2 sm:grid-cols-12">
                                         <div className="sm:col-span-6">
-                                            <label className="mb-1 block text-xs font-medium text-slate-600">
-                                                Descripción
-                                            </label>
+                                            <label className="mb-1 block text-xs font-medium text-slate-600">Descripción</label>
                                             <input
                                                 type="text"
                                                 value={line.description}
@@ -242,9 +242,7 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
                                             <label className="mb-1 block text-xs font-medium text-slate-600">Unidad</label>
                                             <select
                                                 value={line.unit_code}
-                                                onChange={(e) =>
-                                                    updateLine(index, { unit_code: e.target.value as 'NIU' | 'ZZ' })
-                                                }
+                                                onChange={(e) => updateLine(index, { unit_code: e.target.value as 'NIU' | 'ZZ' })}
                                                 className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
                                             >
                                                 <option value="NIU">NIU (Bien)</option>
@@ -258,25 +256,19 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
                                                 step="0.001"
                                                 min="0.001"
                                                 value={line.quantity}
-                                                onChange={(e) =>
-                                                    updateLine(index, { quantity: Number(e.target.value) })
-                                                }
+                                                onChange={(e) => updateLine(index, { quantity: Number(e.target.value) })}
                                                 className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
                                                 required
                                             />
                                         </div>
                                         <div className="sm:col-span-2">
-                                            <label className="mb-1 block text-xs font-medium text-slate-600">
-                                                P. Unit (inc. IGV)
-                                            </label>
+                                            <label className="mb-1 block text-xs font-medium text-slate-600">P. Unit (inc. IGV)</label>
                                             <input
                                                 type="number"
                                                 step="0.01"
                                                 min="0.01"
                                                 value={line.unit_price}
-                                                onChange={(e) =>
-                                                    updateLine(index, { unit_price: Number(e.target.value) })
-                                                }
+                                                onChange={(e) => updateLine(index, { unit_price: Number(e.target.value) })}
                                                 className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
                                                 required
                                             />
@@ -306,9 +298,7 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
                                                     onChange={(e) =>
                                                         updateLine(index, {
                                                             is_detraction_eligible: e.target.checked,
-                                                            detraction_code: e.target.checked
-                                                                ? line.detraction_code || '020'
-                                                                : null,
+                                                            detraction_code: e.target.checked ? line.detraction_code || '020' : null,
                                                         })
                                                     }
                                                 />
@@ -318,8 +308,7 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
 
                                         <div className="flex items-center gap-3">
                                             <span className="text-xs font-semibold text-slate-700">
-                                                Subtotal línea:{' '}
-                                                {formatPen((Number(line.quantity) || 0) * (Number(line.unit_price) || 0))}
+                                                Subtotal línea: {formatPen((Number(line.quantity) || 0) * (Number(line.unit_price) || 0))}
                                             </span>
                                             {data.items.length > 1 && (
                                                 <button
@@ -378,9 +367,7 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
                             <div className="mt-1">
                                 <span className="font-medium text-slate-600">Cliente:</span>{' '}
                                 <span className="font-semibold text-slate-900">
-                                    {selectedCustomer
-                                        ? `${selectedCustomer.name} (${selectedCustomer.doc_number})`
-                                        : 'Sin cliente seleccionado'}
+                                    {selectedCustomer ? `${selectedCustomer.name} (${selectedCustomer.doc_number})` : 'Sin cliente seleccionado'}
                                 </span>
                             </div>
                         </div>

@@ -14,15 +14,26 @@ trait BelongsToCompany
     {
         static::addGlobalScope('company', function (Builder $builder): void {
             $user = Auth::user();
-            if ($user && $user->company_id) {
-                $builder->where($builder->qualifyColumn('company_id'), $user->company_id);
+            if ($user) {
+                if ($user->company_id) {
+                    $builder->where($builder->qualifyColumn('company_id'), $user->company_id);
+                } else {
+                    $builder->whereRaw('1 = 0');
+                }
             }
         });
 
         static::creating(function (Model $model): void {
             $user = Auth::user();
-            if (empty($model->company_id) && $user && $user->company_id) {
+            if ($user && $user->company_id) {
                 $model->company_id = $user->company_id;
+            }
+        });
+
+        static::updating(function (Model $model): void {
+            $user = Auth::user();
+            if ($user && $user->company_id && $model->isDirty('company_id')) {
+                $model->company_id = $model->getOriginal('company_id') ?? $user->company_id;
             }
         });
     }

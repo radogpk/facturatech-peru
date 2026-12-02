@@ -15,7 +15,8 @@ uses(RefreshDatabase::class);
 
 test('lookup queries external adapter once and caches across tenants', function () {
     $calls = 0;
-    $fake = new class($calls) implements DocumentLookupInterface {
+    $fake = new class($calls) implements DocumentLookupInterface
+    {
         public function __construct(private int &$calls) {}
 
         public function lookup(string $docType, string $docNumber): ?LookupResultDto
@@ -45,10 +46,11 @@ test('lookup queries external adapter once and caches across tenants', function 
 });
 
 test('lookup returns graceful fallback flag when external API fails', function () {
-    $failing = new class implements DocumentLookupInterface {
+    $failing = new class implements DocumentLookupInterface
+    {
         public function lookup(string $docType, string $docNumber): ?LookupResultDto
         {
-            throw new \RuntimeException('API timeout');
+            throw new RuntimeException('API timeout');
         }
     };
     app()->instance(DocumentLookupInterface::class, $failing);
@@ -75,10 +77,11 @@ test('lookup refreshes expired cache after 30 days and falls back to stale cache
         'fetched_at' => now()->subDays(31),
     ]);
 
-    $failing = new class implements DocumentLookupInterface {
+    $failing = new class implements DocumentLookupInterface
+    {
         public function lookup(string $docType, string $docNumber): ?LookupResultDto
         {
-            throw new \RuntimeException('Down');
+            throw new RuntimeException('Down');
         }
     };
     app()->instance(DocumentLookupInterface::class, $failing);
@@ -94,7 +97,8 @@ test('lookup refreshes expired cache after 30 days and falls back to stale cache
         ])
         ->assertJsonPath('data.name', 'EMPRESA ANTIGUA SAC');
 
-    $freshAdapter = new class implements DocumentLookupInterface {
+    $freshAdapter = new class implements DocumentLookupInterface
+    {
         public function lookup(string $docType, string $docNumber): ?LookupResultDto
         {
             return new LookupResultDto($docType, $docNumber, 'EMPRESA ACTUALIZADA SAC', 'AV. NUEVA 200', '150101', 'HABIDO', 'ACTIVO');
@@ -144,7 +148,7 @@ test('lookup rejects invalid doc_number formats with 422 and adapter guards malf
     $user = User::factory()->create();
 
     $this->actingAs($user)
-        ->getJson('/customers/lookup?doc_type=6&doc_number=' . urlencode('../other'))
+        ->getJson('/customers/lookup?doc_type=6&doc_number='.urlencode('../other'))
         ->assertStatus(422)
         ->assertJsonValidationErrors(['doc_number']);
 

@@ -329,3 +329,57 @@ test('manual retry endpoint dispatches job for pending invoices and enforces ten
     Queue::assertPushed(SendInvoiceToSunatJob::class, 1);
     Queue::assertPushed(SendInvoiceToSunatJob::class, fn (SendInvoiceToSunatJob $job) => $job->invoiceId === $pendingCdr->id);
 });
+
+test('job is idempotent when invoice is recovering_cdr and rescue command rescues stuck recovering_cdr rows', function () {
+    Storage::fake('local');
+    Queue::fake();
+    $company = Company::factory()->create();
+
+    $recovering = makePendingInvoice($company, [
+        'number' => 20,
+        'sunat_status' => 'recovering_cdr',
+    ]);
+
+    $gateway = new class implements SunatGatewayInterface
+    {
+        public int $calls = 0;
+
+        public function buildAndSign(Company $c, array $p): SunatBuildResult
+        {
+            throw new LogicException('unused');
+        }
+
+        public function sendSignedXml(Company $c, string $name, string $xml): SunatSendResult
+        {
+            $this->calls++;
+
+            return new SunatSendResult(SunatSendOutcome::Accepted, '0', 'OK');
+        }
+
+        public function consultCdr(Company $c, string $t, string $s, int $n): SunatSendResult
+        {
+            $this->calls++;
+
+            return new SunatSendResult(SunatSendOutcome::Accepted, '0', 'OK');
+        }
+    };
+
+    (new SendInvoiceToSunatJob($recovering->id))->handle($gateway);
+    expect($gateway->calls)->toBe(0);
+
+    $recentRecovering = makePendingInvoice($company, [
+        'number' => 21,
+        'sunat_status' => 'recovering_cdr',
+    ]);
+
+    DB::table('invoices')->where('id', $recovering->id)->update(['updated_at' => now()->subMinutes(20)]);
+
+    $this->artisan('invoices:rescue-pending')->assertSuccessful();
+
+    expect($recovering->fresh()->sunat_status)->toBe('pending_cdr_recovery')
+        ->and($recentRecovering->fresh()->sunat_status)->toBe('recovering_cdr');
+
+    Queue::assertPushed(SendInvoiceToSunatJob::class, 1);
+    Queue::assertPushed(SendInvoiceToSunatJob::class, fn (SendInvoiceToSunatJob $job) => $job->invoiceId === $recovering->id);
+    Queue::assertNotPushed(SendInvoiceToSunatJob::class, fn (SendInvoiceToSunatJob $job) => $job->invoiceId === $recentRecovering->id);
+});

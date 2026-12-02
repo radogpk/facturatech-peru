@@ -12,6 +12,11 @@ class Company extends Model
 
     protected $guarded = ['id'];
 
+    protected $hidden = [
+        'sunat_sol_pass_enc',
+        'cdt_pem_path',
+    ];
+
     protected function casts(): array
     {
         return [

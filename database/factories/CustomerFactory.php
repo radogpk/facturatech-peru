@@ -3,10 +3,11 @@
 namespace Database\Factories;
 
 use App\Models\Company;
+use App\Models\Customer;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\Customer>
+ * @extends Factory<Customer>
  */
 class CustomerFactory extends Factory
 {
@@ -15,10 +16,10 @@ class CustomerFactory extends Factory
         return [
             'company_id' => Company::factory(),
             'doc_type' => '6',
-            'doc_number' => '20' . fake()->unique()->numerify('#########'),
+            'doc_number' => '20'.fake()->unique()->numerify('#########'),
             'name' => fake()->company(),
             'address' => fake()->address(),
-            'phone' => '9' . fake()->numerify('########'),
+            'phone' => '9'.fake()->numerify('########'),
             'email' => fake()->safeEmail(),
         ];
     }

@@ -10,7 +10,7 @@ class HttpDocumentLookupAdapter implements DocumentLookupInterface
 {
     public function lookup(string $docType, string $docNumber): ?LookupResultDto
     {
-        if (!in_array($docType, ['1', '6'], true) || !ctype_digit($docNumber)) {
+        if (! in_array($docType, ['1', '6'], true) || ! ctype_digit($docNumber)) {
             return null;
         }
 
@@ -30,17 +30,17 @@ class HttpDocumentLookupAdapter implements DocumentLookupInterface
         $endpoint = $docType === '6' ? "{$baseUrl}/ruc/{$encodedDoc}" : "{$baseUrl}/dni/{$encodedDoc}";
         $response = Http::timeout(4)->withToken($token)->get($endpoint);
 
-        if (!$response->successful()) {
+        if (! $response->successful()) {
             return null;
         }
 
         $json = $response->json();
-        if (!is_array($json)) {
+        if (! is_array($json)) {
             return null;
         }
 
         $name = $json['nombre_o_razon_social'] ?? $json['nombreCompleto'] ?? $json['razonSocial'] ?? null;
-        if (!$name) {
+        if (! $name) {
             return null;
         }
 

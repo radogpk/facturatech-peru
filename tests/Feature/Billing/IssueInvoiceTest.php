@@ -6,7 +6,11 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Quotation;
 use App\Models\Series;
+use App\Models\ServiceOrder;
 use App\Models\User;
+use App\Modules\BillingCore\DTOs\InvoiceInputDto;
+use App\Modules\BillingCore\DTOs\InvoiceLineDto;
+use App\Modules\BillingCore\Services\IssueInvoiceAction;
 use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
 use App\Modules\SunatGateway\DTOs\SunatBuildResult;
 use App\Modules\SunatGateway\DTOs\SunatSendResult;
@@ -14,6 +18,7 @@ use App\Modules\SunatGateway\Enums\SunatSendOutcome;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
@@ -167,6 +172,7 @@ test('credit note can be emitted for accepted boleta using BC01 series and enfor
     $userA = User::factory()->create(['company_id' => $companyA->id]);
     $userB = User::factory()->create(['company_id' => $companyB->id]);
 
+    $this->actingAs($userA);
     Series::create(['company_id' => $companyA->id, 'doc_type' => '07', 'prefix' => 'BC01', 'current_number' => 0]);
     $customerA = Customer::factory()->create(['company_id' => $companyA->id, 'doc_type' => '1', 'doc_number' => '12345678']);
 
@@ -218,4 +224,107 @@ test('credit note can be emitted for accepted boleta using BC01 series and enfor
 
     $this->actingAs($userA)->post("/invoices/{$creditNote->id}/retry")->assertRedirect();
     Queue::assertPushed(SendInvoiceToSunatJob::class, 2);
+});
+
+test('credit note cannot reference another credit note and factura credit note uses FC01 with 3-day deadline vs 7-day boleta deadline', function () {
+    $this->travelTo(now()->startOfSecond());
+
+    $company = Company::factory()->create(['cdt_pem_path' => 'tenants/test/cert.pem']);
+    $user = User::factory()->create(['company_id' => $company->id]);
+    Series::create(['company_id' => $company->id, 'doc_type' => '01', 'prefix' => 'F001', 'current_number' => 0]);
+    Series::create(['company_id' => $company->id, 'doc_type' => '03', 'prefix' => 'B001', 'current_number' => 0]);
+    Series::create(['company_id' => $company->id, 'doc_type' => '07', 'prefix' => 'FC01', 'current_number' => 0]);
+    Series::create(['company_id' => $company->id, 'doc_type' => '07', 'prefix' => 'BC01', 'current_number' => 0]);
+
+    $rucCustomer = Customer::factory()->create(['company_id' => $company->id, 'doc_type' => '6', 'doc_number' => '20555555555']);
+    $dniCustomer = Customer::factory()->create(['company_id' => $company->id, 'doc_type' => '1', 'doc_number' => '12345678']);
+
+    $this->actingAs($user)->post('/invoices', [
+        'doc_type' => '01',
+        'customer_id' => $rucCustomer->id,
+        'items' => [['unit_code' => 'NIU', 'description' => 'Laptop', 'quantity' => 1, 'unit_price' => 500.00, 'igv_type' => '10']],
+    ])->assertRedirect();
+
+    $factura = Invoice::where('series', 'F001')->firstOrFail();
+    expect($factura->sunat_deadline_at->format('Y-m-d H:i:s'))
+        ->toBe(now()->addDays(3)->endOfDay()->format('Y-m-d H:i:s'));
+
+    $this->actingAs($user)->post('/invoices', [
+        'doc_type' => '03',
+        'customer_id' => $dniCustomer->id,
+        'items' => [['unit_code' => 'NIU', 'description' => 'Mouse', 'quantity' => 1, 'unit_price' => 80.00, 'igv_type' => '10']],
+    ])->assertRedirect();
+
+    $boleta = Invoice::where('series', 'B001')->firstOrFail();
+    expect($boleta->sunat_deadline_at->format('Y-m-d H:i:s'))
+        ->toBe(now()->addDays(7)->endOfDay()->format('Y-m-d H:i:s'));
+
+    $factura->update(['sunat_status' => 'accepted']);
+
+    $this->actingAs($user)->post("/invoices/{$factura->id}/credit-notes", [
+        'reason_code' => '01',
+        'reason_desc' => 'ANULACION DE LA OPERACION',
+    ])->assertRedirect();
+
+    $facturaCreditNote = Invoice::where('series', 'FC01')->firstOrFail();
+    expect($facturaCreditNote->sunat_deadline_at->format('Y-m-d H:i:s'))
+        ->toBe(now()->addDays(3)->endOfDay()->format('Y-m-d H:i:s'));
+
+    $facturaCreditNote->update(['sunat_status' => 'accepted']);
+
+    $this->actingAs($user)->post("/invoices/{$facturaCreditNote->id}/credit-notes", [
+        'reason_code' => '01',
+        'reason_desc' => 'INTENTO NC SOBRE NC',
+    ])->assertSessionHasErrors('related_invoice_id');
+});
+
+test('issue invoice action rejects cross-tenant quotationId and serviceOrderId at domain boundary', function () {
+    $companyA = Company::factory()->create(['cdt_pem_path' => 'tenants/a/cert.pem']);
+    $companyB = Company::factory()->create(['cdt_pem_path' => 'tenants/b/cert.pem']);
+
+    Series::withoutGlobalScopes()->create(['company_id' => $companyA->id, 'doc_type' => '01', 'prefix' => 'F001', 'current_number' => 0]);
+    $customerA = Customer::factory()->create(['company_id' => $companyA->id, 'doc_type' => '6', 'doc_number' => '20555555555']);
+    $customerB = Customer::factory()->create(['company_id' => $companyB->id, 'doc_type' => '6', 'doc_number' => '20666666666']);
+
+    $orderB = ServiceOrder::withoutGlobalScopes()->create([
+        'company_id' => $companyB->id,
+        'customer_id' => $customerB->id,
+        'code' => 'OS-0001',
+        'device_type' => 'Laptop',
+        'brand_model' => 'HP',
+        'problem_description' => 'Teclado',
+        'status' => 'received',
+        'estimated_total' => 100,
+        'received_at' => now(),
+    ]);
+
+    $quotationB = Quotation::withoutGlobalScopes()->create([
+        'company_id' => $companyB->id,
+        'customer_id' => $customerB->id,
+        'code' => 'COT-0001',
+        'valid_until' => '2026-12-31',
+        'currency' => 'PEN',
+        'subtotal' => 84.75,
+        'igv' => 15.25,
+        'total' => 100.00,
+        'status' => 'sent',
+        'public_token' => 'tok-cross-quot',
+    ]);
+
+    $action = app(IssueInvoiceAction::class);
+    $line = new InvoiceLineDto(null, 'NIU', 'Producto', 1, 100.00, '10');
+
+    expect(fn () => $action->execute($companyA, new InvoiceInputDto(
+        docType: '01',
+        customerId: $customerA->id,
+        items: [$line],
+        quotationId: $quotationB->id,
+    )))->toThrow(ValidationException::class);
+
+    expect(fn () => $action->execute($companyA, new InvoiceInputDto(
+        docType: '01',
+        customerId: $customerA->id,
+        items: [$line],
+        serviceOrderId: $orderB->id,
+    )))->toThrow(ValidationException::class);
 });

@@ -30,7 +30,7 @@ class CachedDocumentLookupService
 
         try {
             $result = $this->adapter->lookup($docType, $docNumber);
-            if (!$result) {
+            if (! $result) {
                 return ['found' => false, 'manual_fallback' => true, 'data' => null];
             }
 

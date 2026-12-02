@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Tenancy;
 
 use App\Http\Controllers\Controller;
+use App\Models\Company;
 use App\Modules\Tenancy\Services\CertificateService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -13,10 +16,10 @@ class CompanySettingsController extends Controller
 {
     public function edit(Request $request): Response
     {
-        $company = $request->user()->company()->with('series')->firstOrFail();
+        $company = $request->user()->company()->with('series')->first();
 
         return Inertia::render('settings/Company', [
-            'company' => [
+            'company' => $company ? [
                 'id' => $company->id,
                 'ruc' => $company->ruc,
                 'razon_social' => $company->razon_social,
@@ -29,16 +32,33 @@ class CompanySettingsController extends Controller
                 'has_cdt' => ! empty($company->cdt_pem_path),
                 'cdt_expires_at' => $company->cdt_expires_at?->toIso8601String(),
                 'series' => $company->series,
+            ] : [
+                'id' => null,
+                'ruc' => '',
+                'razon_social' => '',
+                'nombre_comercial' => '',
+                'direccion' => '',
+                'ubigeo' => '150101',
+                'cta_detraccion' => '',
+                'sunat_sol_user' => '',
+                'sunat_env' => 'beta',
+                'has_cdt' => false,
+                'cdt_expires_at' => null,
+                'series' => [],
             ],
         ]);
     }
 
     public function update(Request $request, CertificateService $certService): RedirectResponse
     {
-        abort_unless($request->user()->role === 'admin', 403);
+        $user = $request->user();
+        $company = $user->company;
+        if ($company !== null) {
+            abort_unless($user->role === 'admin', 403);
+        }
 
         $validated = $request->validate([
-            'ruc' => ['required', 'digits:11'],
+            'ruc' => ['required', 'digits:11', Rule::unique('companies', 'ruc')->ignore($company?->id)],
             'razon_social' => ['required', 'string', 'max:255'],
             'nombre_comercial' => ['nullable', 'string', 'max:255'],
             'direccion' => ['required', 'string', 'max:255'],
@@ -51,7 +71,6 @@ class CompanySettingsController extends Controller
             'cdt_password' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $company = $request->user()->company;
         $updateData = [
             'ruc' => $validated['ruc'],
             'razon_social' => $validated['razon_social'],
@@ -67,19 +86,31 @@ class CompanySettingsController extends Controller
             $updateData['sunat_sol_pass_enc'] = $validated['sunat_sol_pass'];
         }
 
-        $company->update($updateData);
+        $uploadedFile = $request->file('cdt_file');
+        $certContent = $uploadedFile ? file_get_contents($uploadedFile->getRealPath()) : null;
+        $certExt = $uploadedFile ? strtolower($uploadedFile->getClientOriginalExtension()) : null;
 
-        if ($request->hasFile('cdt_file')) {
-            $content = file_get_contents($request->file('cdt_file')->getRealPath());
-            $ext = strtolower($request->file('cdt_file')->getClientOriginalExtension());
-            if ($ext === 'pem') {
-                $certService->installFromPem($company, $content);
+        DB::transaction(function () use ($user, $company, $updateData, $certContent, $certExt, $validated, $certService): void {
+            if ($company === null) {
+                $company = Company::create($updateData);
+                $user->forceFill([
+                    'company_id' => $company->id,
+                    'role' => 'admin',
+                ])->save();
             } else {
-                $certService->installFromPkcs12($company, $content, (string) ($validated['cdt_password'] ?? ''));
+                $company->update($updateData);
             }
-        }
 
-        $certService->seedDefaultSeries($company);
+            if ($certContent !== null) {
+                if ($certExt === 'pem') {
+                    $certService->installFromPem($company, $certContent);
+                } else {
+                    $certService->installFromPkcs12($company, $certContent, (string) ($validated['cdt_password'] ?? ''));
+                }
+            }
+
+            $certService->seedDefaultSeries($company);
+        });
 
         return redirect('/settings/company')->with('success', 'Configuración guardada.');
     }

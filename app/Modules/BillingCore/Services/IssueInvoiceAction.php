@@ -6,8 +6,10 @@ use App\Jobs\SendInvoiceToSunatJob;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Invoice;
+use App\Models\Item;
 use App\Models\Quotation;
 use App\Models\Series;
+use App\Models\ServiceOrder;
 use App\Modules\BillingCore\DTOs\InvoiceInputDto;
 use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +44,50 @@ class IssueInvoiceAction
             throw ValidationException::withMessages(['cta_detraccion' => 'Configura tu cuenta de detracciones del Banco de la Nación antes de emitir facturas sujetas a detracción.']);
         }
 
+        if ($input->quotationId !== null) {
+            $quotationExists = Quotation::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('id', $input->quotationId)
+                ->exists();
+
+            if (! $quotationExists) {
+                throw ValidationException::withMessages([
+                    'quotation_id' => 'La cotización seleccionada no pertenece a la empresa.',
+                ]);
+            }
+        }
+
+        if ($input->serviceOrderId !== null) {
+            $serviceOrderExists = ServiceOrder::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('id', $input->serviceOrderId)
+                ->exists();
+
+            if (! $serviceOrderExists) {
+                throw ValidationException::withMessages([
+                    'service_order_id' => 'La orden de servicio seleccionada no pertenece a la empresa.',
+                ]);
+            }
+        }
+
+        $itemIds = array_values(array_unique(array_filter(
+            array_map(fn ($line) => $line->itemId, $input->items),
+            fn ($id) => $id !== null,
+        )));
+
+        if ($itemIds !== []) {
+            $ownedCount = Item::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereIn('id', $itemIds)
+                ->count();
+
+            if ($ownedCount !== count($itemIds)) {
+                throw ValidationException::withMessages([
+                    'items' => 'Uno o más ítems seleccionados no pertenecen a la empresa.',
+                ]);
+            }
+        }
+
         $relatedInvoice = null;
         $targetSeriesPrefix = match ($input->docType) {
             '01' => 'F001',
@@ -54,6 +100,12 @@ class IssueInvoiceAction
             $relatedInvoice = Invoice::withoutGlobalScopes()
                 ->where('company_id', $company->id)
                 ->findOrFail($input->relatedInvoiceId);
+
+            if (! in_array($relatedInvoice->doc_type, ['01', '03'], true)) {
+                throw ValidationException::withMessages([
+                    'related_invoice_id' => 'No puedes emitir una Nota de Crédito sobre otra Nota de Crédito.',
+                ]);
+            }
 
             if (! in_array($relatedInvoice->sunat_status, ['accepted', 'accepted_with_obs'], true)) {
                 throw ValidationException::withMessages([

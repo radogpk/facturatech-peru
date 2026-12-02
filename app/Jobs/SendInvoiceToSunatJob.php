@@ -21,11 +21,24 @@ class SendInvoiceToSunatJob implements ShouldQueue
     public function handle(SunatGatewayInterface $gateway): void
     {
         $invoice = Invoice::withoutGlobalScopes()->with('company')->find($this->invoiceId);
-        if (! $invoice || in_array($invoice->sunat_status, ['accepted', 'accepted_with_obs', 'rejected', 'failed_permanent'], true)) {
+        if (! $invoice || in_array($invoice->sunat_status, ['accepted', 'accepted_with_obs', 'rejected', 'failed_permanent', 'sending', 'recovering_cdr'], true)) {
             return;
         }
 
         if ($invoice->sunat_status === 'pending_cdr_recovery') {
+            $claimed = Invoice::withoutGlobalScopes()
+                ->where('id', $invoice->id)
+                ->where('sunat_status', 'pending_cdr_recovery')
+                ->update(['sunat_status' => 'recovering_cdr', 'updated_at' => now()]);
+
+            if ($claimed === 0) {
+                return;
+            }
+
+            // Sync in-memory attribute with the atomic DB claim so transitioning back to pending_cdr_recovery is persisted.
+            $invoice->sunat_status = 'recovering_cdr';
+            $invoice->syncOriginalAttribute('sunat_status');
+
             $result = $gateway->consultCdr($invoice->company, $invoice->doc_type, $invoice->series, $invoice->number);
             $this->applyOutcome($invoice, $result, isCdrRecovery: true);
 
@@ -61,7 +74,7 @@ class SendInvoiceToSunatJob implements ShouldQueue
 
         if ($result->outcome === SunatSendOutcome::AlreadyExists1033) {
             $invoice->update([
-                'sunat_status' => 'pending_cdr_recovery',
+                'sunat_status' => 'recovering_cdr',
                 'sunat_code' => '1033',
                 'sunat_message' => $result->message,
             ]);

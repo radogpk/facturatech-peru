@@ -16,10 +16,10 @@ class SequentialCodeGenerator
     {
         Company::whereKey($companyId)->lockForUpdate()->first();
 
-        $pattern = '/^' . preg_quote($prefix, '/') . '-(\d+)$/';
+        $pattern = '/^'.preg_quote($prefix, '/').'-(\d+)$/';
         $maxSuffix = $modelClass::query()
             ->where('company_id', $companyId)
-            ->where('code', 'like', $prefix . '-%')
+            ->where('code', 'like', $prefix.'-%')
             ->pluck('code')
             ->map(fn (string $code): int => preg_match($pattern, $code, $matches) ? (int) $matches[1] : 0)
             ->max() ?? 0;

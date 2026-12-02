@@ -28,22 +28,24 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/settings/company', [CompanySettingsController::class, 'edit'])->name('settings.company.edit');
     Route::post('/settings/company', [CompanySettingsController::class, 'update'])->name('settings.company.update');
 
-    Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
-    Route::get('/customers/lookup', [CustomerController::class, 'lookup'])->name('customers.lookup');
-    Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
+    Route::middleware(['company.assigned'])->group(function () {
+        Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
+        Route::get('/customers/lookup', [CustomerController::class, 'lookup'])->name('customers.lookup');
+        Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
 
-    Route::get('/items', [ItemController::class, 'index'])->name('items.index');
-    Route::post('/items', [ItemController::class, 'store'])->name('items.store');
+        Route::get('/items', [ItemController::class, 'index'])->name('items.index');
+        Route::post('/items', [ItemController::class, 'store'])->name('items.store');
 
-    Route::get('/service-orders', [ServiceOrderController::class, 'index'])->name('service-orders.index');
-    Route::get('/service-orders/create', [ServiceOrderController::class, 'create'])->name('service-orders.create');
-    Route::post('/service-orders', [ServiceOrderController::class, 'store'])->name('service-orders.store');
-    Route::patch('/service-orders/{order}/status', [ServiceOrderController::class, 'updateStatus'])->name('service-orders.status');
+        Route::get('/service-orders', [ServiceOrderController::class, 'index'])->name('service-orders.index');
+        Route::get('/service-orders/create', [ServiceOrderController::class, 'create'])->name('service-orders.create');
+        Route::post('/service-orders', [ServiceOrderController::class, 'store'])->name('service-orders.store');
+        Route::patch('/service-orders/{order}/status', [ServiceOrderController::class, 'updateStatus'])->name('service-orders.status');
 
-    Route::get('/quotations', [QuotationController::class, 'index'])->name('quotations.index');
-    Route::get('/quotations/create', [QuotationController::class, 'create'])->name('quotations.create');
-    Route::post('/quotations', [QuotationController::class, 'store'])->name('quotations.store');
-    Route::get('/quotations/{quotation}/convert', [QuotationController::class, 'convert'])->name('quotations.convert');
+        Route::get('/quotations', [QuotationController::class, 'index'])->name('quotations.index');
+        Route::get('/quotations/create', [QuotationController::class, 'create'])->name('quotations.create');
+        Route::post('/quotations', [QuotationController::class, 'store'])->name('quotations.store');
+        Route::get('/quotations/{quotation}/convert', [QuotationController::class, 'convert'])->name('quotations.convert');
+    });
 
     Route::middleware(['company.configured'])->group(function () {
         Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');

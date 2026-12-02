@@ -41,6 +41,16 @@ test('tech store creates service order, advances status, and creates quotation',
 
     $this->actingAs($user)
         ->patch("/service-orders/{$order->id}/status", [
+            'status' => 'received',
+            'diagnosis' => 'Diagnóstico preliminar en revisión',
+        ])
+        ->assertRedirect();
+
+    expect($order->fresh()->status)->toBe('received')
+        ->and($order->fresh()->diagnosis)->toBe('Diagnóstico preliminar en revisión');
+
+    $this->actingAs($user)
+        ->patch("/service-orders/{$order->id}/status", [
             'status' => 'ready',
             'diagnosis' => 'Cambio de placa y mantenimiento general',
         ])
@@ -371,4 +381,3 @@ test('service order and quotation codes remain sequential across deletions and p
 
     expect(Quotation::where('code', 'COT-0003')->exists())->toBeTrue();
 });
-

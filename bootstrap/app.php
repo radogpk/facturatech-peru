@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsureCompanyConfigured;
+use App\Http\Middleware\EnsureUserHasCompany;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -25,7 +27,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->alias([
-            'company.configured' => \App\Http\Middleware\EnsureCompanyConfigured::class,
+            'company.assigned' => EnsureUserHasCompany::class,
+            'company.configured' => EnsureCompanyConfigured::class,
         ]);
 
         $middleware->web(append: [

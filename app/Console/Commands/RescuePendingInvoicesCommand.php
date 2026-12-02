@@ -19,6 +19,11 @@ class RescuePendingInvoicesCommand extends Command
             ->where('updated_at', '<=', now()->subMinutes(15))
             ->update(['sunat_status' => 'pending_send', 'next_retry_at' => now()]);
 
+        Invoice::withoutGlobalScopes()
+            ->where('sunat_status', 'recovering_cdr')
+            ->where('updated_at', '<=', now()->subMinutes(15))
+            ->update(['sunat_status' => 'pending_cdr_recovery', 'next_retry_at' => now()]);
+
         $due = Invoice::withoutGlobalScopes()
             ->whereIn('sunat_status', ['pending_send', 'pending_cdr_recovery'])
             ->where('next_retry_at', '<=', now())

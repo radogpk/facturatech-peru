@@ -28,7 +28,7 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'counters' => [
-                'pending_send' => Invoice::whereIn('sunat_status', ['pending_send', 'sending', 'pending_cdr_recovery'])->count(),
+                'pending_send' => Invoice::whereIn('sunat_status', ['pending_send', 'sending', 'pending_cdr_recovery', 'recovering_cdr'])->count(),
                 'alert_over_48h' => Invoice::whereIn('sunat_status', ['pending_send', 'pending_cdr_recovery'])
                     ->where('issued_at', '<=', now()->subHours(48))->count(),
                 'rejected' => Invoice::whereIn('sunat_status', ['rejected', 'failed_permanent'])->count(),
