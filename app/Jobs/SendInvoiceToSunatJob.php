@@ -2,14 +2,138 @@
 
 namespace App\Jobs;
 
+use App\Models\Invoice;
+use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
+use App\Modules\SunatGateway\DTOs\SunatSendResult;
+use App\Modules\SunatGateway\Enums\SunatSendOutcome;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Storage;
 
 class SendInvoiceToSunatJob implements ShouldQueue
 {
     use Queueable;
 
+    private const BACKOFF_MINUTES = [1, 5, 15, 60, 180, 360];
+
     public function __construct(public int $invoiceId) {}
 
-    public function handle(): void {}
+    public function handle(SunatGatewayInterface $gateway): void
+    {
+        $invoice = Invoice::withoutGlobalScopes()->with('company')->find($this->invoiceId);
+        if (! $invoice || in_array($invoice->sunat_status, ['accepted', 'accepted_with_obs', 'rejected', 'failed_permanent'], true)) {
+            return;
+        }
+
+        if ($invoice->sunat_status === 'pending_cdr_recovery') {
+            $result = $gateway->consultCdr($invoice->company, $invoice->doc_type, $invoice->series, $invoice->number);
+            $this->applyOutcome($invoice, $result, isCdrRecovery: true);
+
+            return;
+        }
+
+        $claimed = Invoice::withoutGlobalScopes()
+            ->where('id', $invoice->id)
+            ->where('sunat_status', 'pending_send')
+            ->update(['sunat_status' => 'sending', 'updated_at' => now()]);
+
+        if ($claimed === 0) {
+            return;
+        }
+
+        // Sync in-memory attribute with the atomic DB claim so transitioning back to pending_send is persisted.
+        $invoice->sunat_status = 'sending';
+        $invoice->syncOriginalAttribute('sunat_status');
+
+        $xmlContent = Storage::disk('local')->get($invoice->xml_path);
+        if (! is_string($xmlContent)) {
+            $this->applyOutcome(
+                $invoice,
+                new SunatSendResult(SunatSendOutcome::TransientFailure, 'XML_MISSING', 'No se encontró el archivo XML firmado en almacenamiento.'),
+                isCdrRecovery: false,
+            );
+
+            return;
+        }
+
+        $baseName = pathinfo($invoice->xml_path, PATHINFO_FILENAME);
+        $result = $gateway->sendSignedXml($invoice->company, $baseName, $xmlContent);
+
+        if ($result->outcome === SunatSendOutcome::AlreadyExists1033) {
+            $invoice->update([
+                'sunat_status' => 'pending_cdr_recovery',
+                'sunat_code' => '1033',
+                'sunat_message' => $result->message,
+            ]);
+            $cdrResult = $gateway->consultCdr($invoice->company, $invoice->doc_type, $invoice->series, $invoice->number);
+            $this->applyOutcome($invoice, $cdrResult, isCdrRecovery: true);
+
+            return;
+        }
+
+        $this->applyOutcome($invoice, $result, isCdrRecovery: false);
+    }
+
+    private function applyOutcome(Invoice $invoice, SunatSendResult $result, bool $isCdrRecovery): void
+    {
+        if (in_array($result->outcome, [SunatSendOutcome::Accepted, SunatSendOutcome::AcceptedWithObs], true)) {
+            $cdrPath = null;
+            if ($result->cdrZip !== null) {
+                $cdrPath = sprintf(
+                    'cpe/%d/%s/%s/R-%s-%s-%s-%d.zip',
+                    $invoice->company_id,
+                    $invoice->issued_at->format('Y'),
+                    $invoice->issued_at->format('m'),
+                    $invoice->company->ruc,
+                    $invoice->doc_type,
+                    $invoice->series,
+                    $invoice->number
+                );
+                Storage::disk('local')->put($cdrPath, $result->cdrZip);
+            }
+
+            $invoice->update([
+                'sunat_status' => $result->outcome->value,
+                'sunat_code' => $result->code,
+                'sunat_message' => $result->message,
+                'cdr_path' => $cdrPath,
+                'next_retry_at' => null,
+            ]);
+
+            return;
+        }
+
+        if ($result->outcome === SunatSendOutcome::Rejected) {
+            $invoice->update([
+                'sunat_status' => 'rejected',
+                'sunat_code' => $result->code,
+                'sunat_message' => $result->message,
+                'next_retry_at' => null,
+            ]);
+
+            return;
+        }
+
+        $nextRetryCount = $invoice->retry_count + 1;
+        if (now()->gte($invoice->sunat_deadline_at)) {
+            $invoice->update([
+                'sunat_status' => 'failed_permanent',
+                'sunat_code' => $result->code,
+                'sunat_message' => $result->message,
+                'retry_count' => $nextRetryCount,
+                'next_retry_at' => null,
+            ]);
+
+            return;
+        }
+
+        $minutes = self::BACKOFF_MINUTES[min($nextRetryCount - 1, count(self::BACKOFF_MINUTES) - 1)];
+        $invoice->update([
+            'sunat_status' => $isCdrRecovery ? 'pending_cdr_recovery' : 'pending_send',
+            'sunat_code' => $result->code,
+            'sunat_message' => $result->message,
+            'retry_count' => $nextRetryCount,
+            'next_retry_at' => now()->addMinutes($minutes),
+        ]);
+    }
 }
