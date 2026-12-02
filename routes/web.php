@@ -4,6 +4,7 @@ use App\Http\Controllers\Billing\CreditNoteController;
 use App\Http\Controllers\Billing\InvoiceController;
 use App\Http\Controllers\Catalog\CustomerController;
 use App\Http\Controllers\Catalog\ItemController;
+use App\Http\Controllers\PublicDocumentController;
 use App\Http\Controllers\ServiceDesk\QuotationController;
 use App\Http\Controllers\ServiceDesk\ServiceOrderController;
 use App\Http\Controllers\Tenancy\CompanySettingsController;
@@ -13,6 +14,12 @@ use Inertia\Inertia;
 Route::get('/', function () {
     return Inertia::render('welcome');
 })->name('home');
+
+Route::get('/p/{token}', [PublicDocumentController::class, 'showInvoice'])->name('public.invoices.show');
+Route::get('/p/{token}/pdf', [PublicDocumentController::class, 'downloadInvoicePdf'])->name('public.invoices.pdf');
+Route::get('/p/{token}/xml', [PublicDocumentController::class, 'downloadInvoiceXml'])->name('public.invoices.xml');
+Route::get('/p/{token}/cdr', [PublicDocumentController::class, 'downloadInvoiceCdr'])->name('public.invoices.cdr');
+Route::get('/q/{token}/pdf', [PublicDocumentController::class, 'downloadQuotationPdf'])->name('public.quotations.pdf');
 
 Route::middleware(['auth'])->group(function () {
     Route::get('dashboard', function () {
