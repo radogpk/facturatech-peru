@@ -1,4 +1,5 @@
 import { CustomerLookupField } from '@/components/CustomerLookupField';
+import { FormErrors } from '@/components/FormErrors';
 import AppLayout from '@/layouts/AppLayout';
 import { calculateLiveTaxes, formatPen } from '@/lib/tax';
 import { Customer, InvoiceItem, Item } from '@/types';
@@ -95,6 +96,8 @@ export default function QuotationsCreate({ customers, items, serviceOrderId = nu
                     <h1 className="text-xl font-bold text-slate-900">Nueva Cotización</h1>
                     <p className="text-sm text-slate-600">Prepara una propuesta con PDF listo para compartir</p>
                 </div>
+
+                <FormErrors errors={errors} />
 
                 <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
                     <CustomerLookupField

@@ -1,3 +1,4 @@
+import { FormErrors } from '@/components/FormErrors';
 import AppLayout from '@/layouts/AppLayout';
 import { CompanySettings } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
@@ -47,6 +48,7 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+                    <FormErrors errors={errors} />
                     <div className="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label className="mb-1 block text-xs font-medium text-slate-700">RUC (11 dígitos)</label>

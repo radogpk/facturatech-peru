@@ -1,4 +1,5 @@
 import { CustomerLookupField } from '@/components/CustomerLookupField';
+import { FormErrors } from '@/components/FormErrors';
 import AppLayout from '@/layouts/AppLayout';
 import { Customer } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
@@ -34,6 +35,8 @@ export default function ServiceOrderForm({ customers }: { customers: Customer[] 
                     <h1 className="text-xl font-bold text-slate-900">Recepción de Equipo Técnico</h1>
                     <p className="text-sm text-slate-600">Registra una nueva orden con código correlativo OS-</p>
                 </div>
+
+                <FormErrors errors={errors} />
 
                 <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
                     <CustomerLookupField

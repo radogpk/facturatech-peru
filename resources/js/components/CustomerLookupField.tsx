@@ -1,3 +1,4 @@
+import { FormErrors } from '@/components/FormErrors';
 import { Customer } from '@/types';
 import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
@@ -39,6 +40,7 @@ export function CustomerLookupField({
     const [saving, setSaving] = useState(false);
     const [manualFallback, setManualFallback] = useState(false);
     const [lookupNotice, setLookupNotice] = useState<string | null>(null);
+    const [formErrors, setFormErrors] = useState<Record<string, string>>({});
     const [pendingSelectDoc, setPendingSelectDoc] = useState<{ docType: string; docNumber: string } | null>(null);
 
     useEffect(() => {
@@ -58,6 +60,7 @@ export function CustomerLookupField({
     const handleLookup = async () => {
         setLookupNotice(null);
         setManualFallback(false);
+        setFormErrors({});
 
         const existing = customers.find((c) => c.doc_type === docType && c.doc_number === docNumber.trim());
         if (existing) {
@@ -107,11 +110,19 @@ export function CustomerLookupField({
     };
 
     const handleSaveCustomer = () => {
-        if (!docNumber.trim() || !name.trim()) {
-            setLookupNotice('Documento y Razón Social / Nombre son obligatorios.');
+        const nextErrors: Record<string, string> = {};
+        if (!docNumber.trim()) {
+            nextErrors.doc_number = 'El número de documento es obligatorio.';
+        }
+        if (!name.trim()) {
+            nextErrors.name = 'La Razón Social / Nombre es obligatoria.';
+        }
+        if (Object.keys(nextErrors).length > 0) {
+            setFormErrors(nextErrors);
             return;
         }
 
+        setFormErrors({});
         setSaving(true);
         setPendingSelectDoc({ docType, docNumber: docNumber.trim() });
 
@@ -128,6 +139,13 @@ export function CustomerLookupField({
             {
                 preserveScroll: true,
                 preserveState: true,
+                onSuccess: () => {
+                    setFormErrors({});
+                },
+                onError: (validationErrors) => {
+                    setPendingSelectDoc(null);
+                    setFormErrors(validationErrors);
+                },
                 onFinish: () => setSaving(false),
             },
         );
@@ -211,6 +229,8 @@ export function CustomerLookupField({
                             {lookupNotice}
                         </div>
                     )}
+
+                    <FormErrors errors={formErrors} />
 
                     {(manualFallback || name !== '') && (
                         <div className="grid gap-2 sm:grid-cols-2">

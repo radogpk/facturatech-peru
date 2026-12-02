@@ -1,3 +1,4 @@
+import { FormErrors } from '@/components/FormErrors';
 import { SunatStatusBadge } from '@/components/SunatStatusBadge';
 import AppLayout from '@/layouts/AppLayout';
 import { formatPen } from '@/lib/tax';
@@ -219,6 +220,7 @@ export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
 
                         {showCreditNoteForm && (
                             <form onSubmit={handleCreditNote} className="mt-3 space-y-3 border-t border-slate-100 pt-3">
+                                <FormErrors errors={creditForm.errors} />
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <div>
                                         <label className="mb-1 block text-xs font-medium text-slate-600">

@@ -1,4 +1,5 @@
 import { CustomerLookupField } from '@/components/CustomerLookupField';
+import { FormErrors } from '@/components/FormErrors';
 import AppLayout from '@/layouts/AppLayout';
 import { calculateLiveTaxes, formatPen } from '@/lib/tax';
 import { Customer, InvoiceItem, InvoicePrefill, Item } from '@/types';
@@ -103,8 +104,6 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
         post('/invoices');
     };
 
-    const allErrors = Object.entries(errors);
-
     return (
         <AppLayout>
             <Head title="Emitir Comprobante" />
@@ -136,16 +135,7 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
                     </div>
                 </div>
 
-                {allErrors.length > 0 && (
-                    <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-                        <div className="font-semibold">Revisa los siguientes errores:</div>
-                        <ul className="mt-1 list-disc pl-4">
-                            {allErrors.map(([key, msg]) => (
-                                <li key={key}>{msg}</li>
-                            ))}
-                        </ul>
-                    </div>
-                )}
+                <FormErrors errors={errors} />
 
                 {step === 1 && (
                     <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">

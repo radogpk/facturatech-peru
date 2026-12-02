@@ -1,3 +1,4 @@
+import { FormErrors } from '@/components/FormErrors';
 import AppLayout from '@/layouts/AppLayout';
 import { formatPen } from '@/lib/tax';
 import { Item } from '@/types';
@@ -43,6 +44,7 @@ export default function ItemsIndex({ items }: { items: Item[] }) {
 
                 <form onSubmit={handleSubmit} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
                     <h2 className="text-sm font-semibold text-slate-900">Nuevo ítem</h2>
+                    <FormErrors errors={errors} />
                     <div className="grid gap-3 sm:grid-cols-4">
                         <div>
                             <label className="mb-1 block text-xs font-medium text-slate-600">Tipo</label>
