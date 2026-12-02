@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\ServiceDesk;
 
 use App\Http\Controllers\Controller;
+use App\Models\Customer;
+use App\Models\Item;
 use App\Models\Quotation;
 use App\Modules\ServiceDesk\Services\QuotationToInvoiceMapper;
 use App\Modules\ServiceDesk\Services\SequentialCodeGenerator;
@@ -20,6 +22,15 @@ class QuotationController extends Controller
     {
         return Inertia::render('Quotations/Index', [
             'quotations' => Quotation::with('customer')->latest()->get(),
+        ]);
+    }
+
+    public function create(Request $request): Response
+    {
+        return Inertia::render('Quotations/Create', [
+            'customers' => Customer::orderBy('name')->get(),
+            'items' => Item::where('is_active', true)->orderBy('name')->get(),
+            'serviceOrderId' => $request->query('service_order_id') ? (int) $request->query('service_order_id') : null,
         ]);
     }
 
@@ -91,6 +102,8 @@ class QuotationController extends Controller
         $docType = $request->query('doc_type') ?: ($quotation->customer->doc_type === '6' ? '01' : '03');
 
         return Inertia::render('Invoices/Create', [
+            'customers' => Customer::orderBy('name')->get(),
+            'items' => Item::where('is_active', true)->orderBy('name')->get(),
             'prefill' => $mapper->fromQuotation($quotation, $docType),
         ]);
     }

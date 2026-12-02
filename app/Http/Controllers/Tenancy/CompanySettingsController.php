@@ -15,7 +15,7 @@ class CompanySettingsController extends Controller
     {
         $company = $request->user()->company()->with('series')->firstOrFail();
 
-        return Inertia::render('Settings/Company', [
+        return Inertia::render('settings/Company', [
             'company' => [
                 'id' => $company->id,
                 'ruc' => $company->ruc,
@@ -26,7 +26,7 @@ class CompanySettingsController extends Controller
                 'cta_detraccion' => $company->cta_detraccion,
                 'sunat_sol_user' => $company->sunat_sol_user,
                 'sunat_env' => $company->sunat_env,
-                'has_cdt' => !empty($company->cdt_pem_path),
+                'has_cdt' => ! empty($company->cdt_pem_path),
                 'cdt_expires_at' => $company->cdt_expires_at?->toIso8601String(),
                 'series' => $company->series,
             ],
@@ -63,7 +63,7 @@ class CompanySettingsController extends Controller
             'sunat_env' => $validated['sunat_env'],
         ];
 
-        if (!empty($validated['sunat_sol_pass'])) {
+        if (! empty($validated['sunat_sol_pass'])) {
             $updateData['sunat_sol_pass_enc'] = $validated['sunat_sol_pass'];
         }
 

@@ -4,6 +4,7 @@ use App\Http\Controllers\Billing\CreditNoteController;
 use App\Http\Controllers\Billing\InvoiceController;
 use App\Http\Controllers\Catalog\CustomerController;
 use App\Http\Controllers\Catalog\ItemController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PublicDocumentController;
 use App\Http\Controllers\ServiceDesk\QuotationController;
 use App\Http\Controllers\ServiceDesk\ServiceOrderController;
@@ -22,9 +23,7 @@ Route::get('/p/{token}/cdr', [PublicDocumentController::class, 'downloadInvoiceC
 Route::get('/q/{token}/pdf', [PublicDocumentController::class, 'downloadQuotationPdf'])->name('public.quotations.pdf');
 
 Route::middleware(['auth'])->group(function () {
-    Route::get('dashboard', function () {
-        return Inertia::render('dashboard');
-    })->name('dashboard');
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
     Route::get('/settings/company', [CompanySettingsController::class, 'edit'])->name('settings.company.edit');
     Route::post('/settings/company', [CompanySettingsController::class, 'update'])->name('settings.company.update');
@@ -37,10 +36,12 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/items', [ItemController::class, 'store'])->name('items.store');
 
     Route::get('/service-orders', [ServiceOrderController::class, 'index'])->name('service-orders.index');
+    Route::get('/service-orders/create', [ServiceOrderController::class, 'create'])->name('service-orders.create');
     Route::post('/service-orders', [ServiceOrderController::class, 'store'])->name('service-orders.store');
     Route::patch('/service-orders/{order}/status', [ServiceOrderController::class, 'updateStatus'])->name('service-orders.status');
 
     Route::get('/quotations', [QuotationController::class, 'index'])->name('quotations.index');
+    Route::get('/quotations/create', [QuotationController::class, 'create'])->name('quotations.create');
     Route::post('/quotations', [QuotationController::class, 'store'])->name('quotations.store');
     Route::get('/quotations/{quotation}/convert', [QuotationController::class, 'convert'])->name('quotations.convert');
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\ServiceDesk;
 
 use App\Http\Controllers\Controller;
+use App\Models\Customer;
 use App\Models\ServiceOrder;
 use App\Modules\ServiceDesk\Services\SequentialCodeGenerator;
 use Illuminate\Http\RedirectResponse;
@@ -18,6 +19,13 @@ class ServiceOrderController extends Controller
     {
         return Inertia::render('ServiceOrders/Index', [
             'orders' => ServiceOrder::with('customer')->latest()->get(),
+        ]);
+    }
+
+    public function create(): Response
+    {
+        return Inertia::render('ServiceOrders/Form', [
+            'customers' => Customer::orderBy('name')->get(),
         ]);
     }
 

@@ -1,0 +1,266 @@
+import { SunatStatusBadge } from '@/components/SunatStatusBadge';
+import AppLayout from '@/layouts/AppLayout';
+import { formatPen } from '@/lib/tax';
+import { Invoice } from '@/types';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { FormEvent, useState } from 'react';
+
+const docTitle: Record<string, string> = {
+    '01': 'Factura Electrónica',
+    '03': 'Boleta de Venta Electrónica',
+    '07': 'Nota de Crédito Electrónica',
+};
+
+export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
+    const [phone, setPhone] = useState(invoice.customer?.phone ?? '');
+    const [showCreditNoteForm, setShowCreditNoteForm] = useState(false);
+
+    const creditForm = useForm({
+        reason_code: '01',
+        reason_desc: 'ANULACION DE LA OPERACION',
+    });
+
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const publicUrl = `${origin}/p/${invoice.public_token}`;
+    const cleanDigits = phone.replace(/\D/g, '');
+    const waPhone = cleanDigits.startsWith('51') && cleanDigits.length > 9 ? cleanDigits.slice(2) : cleanDigits;
+    const whatsappHref = `https://wa.me/51${waPhone}?text=${encodeURIComponent(publicUrl)}`;
+
+    const canRetry = ['pending_send', 'pending_cdr_recovery'].includes(invoice.sunat_status);
+    const canEmitCreditNote =
+        ['accepted', 'accepted_with_obs'].includes(invoice.sunat_status) && invoice.doc_type !== '07';
+    const cdrAvailable = ['accepted', 'accepted_with_obs'].includes(invoice.sunat_status);
+
+    const handleCreditNote = (e: FormEvent) => {
+        e.preventDefault();
+        creditForm.post(`/invoices/${invoice.id}/credit-notes`);
+    };
+
+    return (
+        <AppLayout>
+            <Head title={`${invoice.series}-${invoice.number}`} />
+            <div className="mx-auto max-w-3xl space-y-5">
+                <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h1 className="text-xl font-bold text-slate-900">
+                                {docTitle[invoice.doc_type] ?? invoice.doc_type} {invoice.series}-
+                                {String(invoice.number).padStart(6, '0')}
+                            </h1>
+                            <SunatStatusBadge status={invoice.sunat_status} />
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                            Emitido el {invoice.issue_date} · Hash CPE: {invoice.hash_cpe}
+                        </p>
+                        {invoice.related_invoice && (
+                            <p className="mt-1 text-xs text-slate-600">
+                                Modifica a: {invoice.related_invoice.series}-{invoice.related_invoice.number} (
+                                {invoice.credit_note_reason_desc})
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                        {canRetry && (
+                            <button
+                                type="button"
+                                onClick={() => router.post(`/invoices/${invoice.id}/retry`)}
+                                className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+                            >
+                                Reintentar envío SUNAT
+                            </button>
+                        )}
+                        <Link
+                            href="/invoices"
+                            className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                            Volver al listado
+                        </Link>
+                    </div>
+                </div>
+
+                {invoice.sunat_message && (
+                    <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-xs">
+                        <span className="font-semibold text-slate-900">Respuesta SUNAT:</span>{' '}
+                        {invoice.sunat_code ? `[${invoice.sunat_code}] ` : ''}
+                        {invoice.sunat_message}
+                    </div>
+                )}
+
+                <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                    <h2 className="text-sm font-semibold text-emerald-950">Entrega inmediata al cliente</h2>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                        <div className="flex-1">
+                            <label className="mb-1 block text-xs font-medium text-emerald-900">
+                                Teléfono WhatsApp (Perú +51)
+                            </label>
+                            <input
+                                type="tel"
+                                value={phone}
+                                onChange={(e) => setPhone(e.target.value)}
+                                placeholder="999888777"
+                                className="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm"
+                            />
+                        </div>
+                        <a
+                            href={whatsappHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center justify-center rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                        >
+                            Enviar PDF por WhatsApp
+                        </a>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 pt-1 text-xs">
+                        <a
+                            href={`/p/${invoice.public_token}/pdf`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded-md bg-white px-3 py-1.5 font-medium text-slate-800 ring-1 ring-slate-300 hover:bg-slate-50"
+                        >
+                            Descargar PDF A4
+                        </a>
+                        <a
+                            href={`/p/${invoice.public_token}/xml`}
+                            className="rounded-md bg-white px-3 py-1.5 font-medium text-slate-800 ring-1 ring-slate-300 hover:bg-slate-50"
+                        >
+                            Descargar XML firmado
+                        </a>
+                        {cdrAvailable && (
+                            <a
+                                href={`/p/${invoice.public_token}/cdr`}
+                                className="rounded-md bg-white px-3 py-1.5 font-medium text-slate-800 ring-1 ring-slate-300 hover:bg-slate-50"
+                            >
+                                Descargar CDR SUNAT
+                            </a>
+                        )}
+                        <a
+                            href={`/p/${invoice.public_token}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded-md bg-white px-3 py-1.5 font-medium text-blue-700 ring-1 ring-blue-200 hover:bg-blue-50"
+                        >
+                            Abrir portal público
+                        </a>
+                    </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+                    <div className="mb-3 text-sm">
+                        <div className="font-semibold text-slate-900">Cliente: {invoice.customer?.name}</div>
+                        <div className="text-xs text-slate-600">
+                            Doc: {invoice.customer?.doc_number} · {invoice.customer?.address ?? 'Sin dirección'}
+                        </div>
+                    </div>
+
+                    {invoice.operation_type === '1001' && (
+                        <div className="mb-3 rounded-lg bg-indigo-50 p-3 text-xs text-indigo-900">
+                            <strong>Detracción 12% Cód. {invoice.detraction_code ?? '020'}:</strong>{' '}
+                            {formatPen(invoice.detraction_amount ?? 0)} · Cuenta BN:{' '}
+                            {invoice.detraction_account ?? 'No configurada'}
+                        </div>
+                    )}
+
+                    <table className="w-full text-left text-sm">
+                        <thead className="border-b border-slate-200 text-xs text-slate-500">
+                            <tr>
+                                <th className="py-2">Descripción</th>
+                                <th className="py-2 text-right">Cant.</th>
+                                <th className="py-2 text-right">P. Unit</th>
+                                <th className="py-2 text-right">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {(invoice.items ?? []).map((item, idx) => (
+                                <tr key={item.id ?? idx}>
+                                    <td className="py-2 pr-2">
+                                        <div className="font-medium text-slate-800">{item.description}</div>
+                                        <div className="text-xs text-slate-500">
+                                            {item.unit_code} · IGV {item.igv_type}
+                                        </div>
+                                    </td>
+                                    <td className="py-2 text-right">{item.quantity}</td>
+                                    <td className="py-2 text-right">{formatPen(item.unit_price)}</td>
+                                    <td className="py-2 text-right font-medium">{formatPen(item.line_total ?? 0)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+
+                    <div className="mt-4 space-y-1 border-t border-slate-200 pt-3 text-sm">
+                        <div className="flex justify-between text-slate-600">
+                            <span>Subtotal</span>
+                            <span>{formatPen(invoice.subtotal)}</span>
+                        </div>
+                        <div className="flex justify-between text-slate-600">
+                            <span>IGV</span>
+                            <span>{formatPen(invoice.igv)}</span>
+                        </div>
+                        <div className="flex justify-between text-base font-bold text-slate-900">
+                            <span>Total</span>
+                            <span>{formatPen(invoice.total)}</span>
+                        </div>
+                    </div>
+                </div>
+
+                {canEmitCreditNote && (
+                    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm font-semibold text-slate-900">Nota de Crédito</span>
+                            <button
+                                type="button"
+                                onClick={() => setShowCreditNoteForm((prev) => !prev)}
+                                className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                            >
+                                {showCreditNoteForm ? 'Cancelar' : 'Emitir Nota de Crédito'}
+                            </button>
+                        </div>
+
+                        {showCreditNoteForm && (
+                            <form onSubmit={handleCreditNote} className="mt-3 space-y-3 border-t border-slate-100 pt-3">
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <div>
+                                        <label className="mb-1 block text-xs font-medium text-slate-600">
+                                            Motivo SUNAT
+                                        </label>
+                                        <select
+                                            value={creditForm.data.reason_code}
+                                            onChange={(e) => creditForm.setData('reason_code', e.target.value)}
+                                            className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                                        >
+                                            <option value="01">01 - Anulación de la operación</option>
+                                            <option value="02">02 - Anulación por error en el RUC</option>
+                                            <option value="03">03 - Corrección por error en descripción</option>
+                                            <option value="06">06 - Devolución total</option>
+                                            <option value="07">07 - Devolución por ítem</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="mb-1 block text-xs font-medium text-slate-600">
+                                            Sustento
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={creditForm.data.reason_desc}
+                                            onChange={(e) => creditForm.setData('reason_desc', e.target.value)}
+                                            className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                                            required
+                                        />
+                                    </div>
+                                </div>
+                                <button
+                                    type="submit"
+                                    disabled={creditForm.processing}
+                                    className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                                >
+                                    Confirmar Nota de Crédito
+                                </button>
+                            </form>
+                        )}
+                    </div>
+                )}
+            </div>
+        </AppLayout>
+    );
+}

@@ -21,20 +21,171 @@ export interface NavItem {
     isActive?: boolean;
 }
 
+export interface FlashMessages {
+    success?: string | null;
+    error?: string | null;
+}
+
 export interface SharedData {
     name: string;
     quote: { message: string; author: string };
     auth: Auth;
+    flash?: FlashMessages;
     [key: string]: unknown;
 }
 
 export interface User {
     id: number;
+    company_id?: number | null;
     name: string;
     email: string;
+    role?: string;
     avatar?: string;
     email_verified_at: string | null;
     created_at: string;
     updated_at: string;
-    [key: string]: unknown; // This allows for additional properties...
+    [key: string]: unknown;
+}
+
+export interface Customer {
+    id: number;
+    company_id: number;
+    doc_type: string;
+    doc_number: string;
+    name: string;
+    address?: string | null;
+    phone?: string | null;
+    email?: string | null;
+}
+
+export interface Item {
+    id: number;
+    company_id: number;
+    type: 'product' | 'service';
+    code: string;
+    name: string;
+    unit_code: 'NIU' | 'ZZ';
+    price_pen: number;
+    igv_type: '10' | '20' | '30';
+    is_detraction_eligible: boolean;
+    detraction_code?: string | null;
+    is_active: boolean;
+}
+
+export type InvoiceItem = {
+    id?: number;
+    item_id?: number | null;
+    unit_code: 'NIU' | 'ZZ';
+    description: string;
+    quantity: number;
+    unit_value?: number;
+    unit_price: number;
+    igv_type: '10' | '20' | '30';
+    igv_amount?: number;
+    line_total?: number;
+    is_detraction_eligible?: boolean;
+    detraction_code?: string | null;
+};
+
+export interface Invoice {
+    id: number;
+    company_id: number;
+    customer_id: number;
+    quotation_id?: number | null;
+    service_order_id?: number | null;
+    doc_type: '01' | '03' | '07';
+    series: string;
+    number: number;
+    issue_date: string;
+    issued_at?: string;
+    currency: string;
+    operation_type: string;
+    detraction_code?: string | null;
+    detraction_percent?: number | null;
+    detraction_amount?: number | null;
+    detraction_account?: string | null;
+    related_invoice_id?: number | null;
+    credit_note_reason_code?: string | null;
+    credit_note_reason_desc?: string | null;
+    subtotal: number;
+    igv: number;
+    total: number;
+    hash_cpe: string;
+    sunat_status: string;
+    sunat_code?: string | null;
+    sunat_message?: string | null;
+    public_token: string;
+    customer?: Customer;
+    items?: InvoiceItem[];
+    related_invoice?: {
+        id?: number;
+        doc_type: string;
+        series: string;
+        number: number;
+    } | null;
+}
+
+export interface InvoicePrefill {
+    doc_type: '01' | '03';
+    customer_id: number;
+    quotation_id?: number | null;
+    service_order_id?: number | null;
+    items: InvoiceItem[];
+}
+
+export interface Quotation {
+    id: number;
+    company_id: number;
+    customer_id: number;
+    service_order_id?: number | null;
+    code: string;
+    valid_until: string;
+    currency: string;
+    subtotal: number;
+    igv: number;
+    total: number;
+    notes?: string | null;
+    status: string;
+    public_token: string;
+    customer?: Customer;
+}
+
+export interface ServiceOrder {
+    id: number;
+    company_id: number;
+    customer_id: number;
+    code: string;
+    device_type: string;
+    brand_model: string;
+    serial_number?: string | null;
+    problem_description: string;
+    diagnosis?: string | null;
+    status: 'received' | 'diagnosing' | 'waiting_parts' | 'ready' | 'delivered' | 'cancelled';
+    estimated_total: number;
+    received_at: string;
+    delivered_at?: string | null;
+    customer?: Customer;
+}
+
+export interface SeriesItem {
+    id: number;
+    doc_type: string;
+    prefix: string;
+    current_number: number;
+    is_active: boolean;
+}
+
+export interface CompanySettings {
+    id: number;
+    ruc: string;
+    razon_social: string;
+    nombre_comercial?: string | null;
+    direccion: string;
+    ubigeo: string;
+    cta_detraccion?: string | null;
+    sunat_sol_user?: string | null;
+    sunat_env: 'beta' | 'prod';
+    has_cdt: boolean;
+    cdt_expires_at?: string | null;
+    series: SeriesItem[];
 }
