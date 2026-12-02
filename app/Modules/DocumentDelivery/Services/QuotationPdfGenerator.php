@@ -9,7 +9,11 @@ class QuotationPdfGenerator
 {
     public function render(Quotation $quotation): string
     {
-        $quotation->loadMissing(['company', 'customer', 'items']);
+        $quotation->loadMissing([
+            'company',
+            'customer' => fn ($query) => $query->withoutGlobalScopes(),
+            'items',
+        ]);
 
         return Pdf::loadView('pdf.quotation', [
             'quotation' => $quotation,

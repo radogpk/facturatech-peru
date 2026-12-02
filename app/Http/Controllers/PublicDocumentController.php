@@ -17,7 +17,12 @@ class PublicDocumentController extends Controller
     public function showInvoice(string $token): Response
     {
         $invoice = Invoice::withoutGlobalScopes()
-            ->with(['company', 'customer', 'items', 'relatedInvoice'])
+            ->with([
+                'company',
+                'customer' => fn ($query) => $query->withoutGlobalScopes(),
+                'items',
+                'relatedInvoice' => fn ($query) => $query->withoutGlobalScopes(),
+            ])
             ->where('public_token', $token)
             ->firstOrFail();
 
@@ -81,7 +86,12 @@ class PublicDocumentController extends Controller
     public function downloadInvoicePdf(string $token, InvoicePdfGenerator $pdf): HttpResponse
     {
         $invoice = Invoice::withoutGlobalScopes()
-            ->with(['company', 'customer', 'items', 'relatedInvoice'])
+            ->with([
+                'company',
+                'customer' => fn ($query) => $query->withoutGlobalScopes(),
+                'items',
+                'relatedInvoice' => fn ($query) => $query->withoutGlobalScopes(),
+            ])
             ->where('public_token', $token)
             ->firstOrFail();
 
@@ -112,7 +122,11 @@ class PublicDocumentController extends Controller
     public function downloadQuotationPdf(string $token, QuotationPdfGenerator $pdf): HttpResponse
     {
         $quotation = Quotation::withoutGlobalScopes()
-            ->with(['company', 'customer', 'items'])
+            ->with([
+                'company',
+                'customer' => fn ($query) => $query->withoutGlobalScopes(),
+                'items',
+            ])
             ->where('public_token', $token)
             ->firstOrFail();
 

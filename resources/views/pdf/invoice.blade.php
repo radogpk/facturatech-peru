@@ -84,7 +84,7 @@
   @if($invoice->operation_type === '1001')
   <div class="detraction">
     <strong>OPERACIÓN SUJETA AL SPOT (DETRACCIÓN)</strong><br>
-    Bien/Servicio Cód.: {{ $invoice->detraction_code }} ({{ $invoice->detraction_percent }}%) — Monto: S/ {{ number_format($invoice->detraction_amount, 2) }}<br>
+    Bien/Servicio Cód.: {{ $invoice->detraction_code }} ({{ $invoice->detraction_percent }}%) — Monto: S/ {{ number_format((float) $invoice->detraction_amount, 2) }}<br>
     Cuenta Banco de la Nación: <strong>{{ $invoice->detraction_account }}</strong>
   </div>
   @endif

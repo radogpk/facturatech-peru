@@ -4,6 +4,9 @@ use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Quotation;
+use App\Models\User;
+use App\Modules\DocumentDelivery\Services\InvoicePdfGenerator;
+use App\Modules\DocumentDelivery\Services\QuotationPdfGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -233,4 +236,123 @@ test('public token downloads quotation A4 PDF and handles boleta and credit note
 
     expect($this->get('/p/boleta-tok-1/pdf')->assertOk()->getContent())->toStartWith('%PDF-1.');
     expect($this->get('/p/nc-tok-1/pdf')->assertOk()->getContent())->toStartWith('%PDF-1.');
+});
+
+test('authenticated user from another tenant can load public invoice portal, credit note PDF, and quotation PDF', function () {
+    $this->withoutVite();
+
+    $companyA = Company::factory()->create();
+    $userA = User::factory()->create(['company_id' => $companyA->id]);
+
+    $companyB = Company::factory()->create(['ruc' => '20600999888', 'razon_social' => 'EMPRESA B SAC']);
+    $customerB = Customer::factory()->create([
+        'company_id' => $companyB->id,
+        'doc_type' => '6',
+        'doc_number' => '20555111222',
+        'name' => 'CLIENTE EMPRESA B SAC',
+    ]);
+
+    $boletaB = Invoice::withoutGlobalScopes()->create([
+        'company_id' => $companyB->id,
+        'customer_id' => $customerB->id,
+        'doc_type' => '03',
+        'series' => 'B001',
+        'number' => 10,
+        'issue_date' => '2026-12-01',
+        'issued_at' => now(),
+        'sunat_deadline_at' => now()->addDays(7),
+        'subtotal' => 84.75,
+        'igv' => 15.25,
+        'total' => 100.00,
+        'hash_cpe' => 'HASHB-B',
+        'qr_payload' => '20600999888|03|B001|10|15.25|100.00|2026-12-01|6|20555111222|HASHB-B',
+        'xml_path' => 'cpe/b-boleta.xml',
+        'sunat_status' => 'accepted',
+        'public_token' => 'company-b-boleta-tok',
+    ]);
+
+    $creditNoteB = Invoice::withoutGlobalScopes()->create([
+        'company_id' => $companyB->id,
+        'customer_id' => $customerB->id,
+        'doc_type' => '07',
+        'series' => 'BC01',
+        'number' => 1,
+        'issue_date' => '2026-12-01',
+        'issued_at' => now(),
+        'sunat_deadline_at' => now()->addDays(7),
+        'related_invoice_id' => $boletaB->id,
+        'credit_note_reason_code' => '01',
+        'credit_note_reason_desc' => 'ANULACION DE LA OPERACION',
+        'subtotal' => 84.75,
+        'igv' => 15.25,
+        'total' => 100.00,
+        'hash_cpe' => 'HASHNC-B',
+        'qr_payload' => '20600999888|07|BC01|1|15.25|100.00|2026-12-01|6|20555111222|HASHNC-B',
+        'xml_path' => 'cpe/b-nc.xml',
+        'sunat_status' => 'pending_send',
+        'public_token' => 'company-b-nc-tok',
+    ]);
+    $creditNoteB->items()->create([
+        'unit_code' => 'NIU',
+        'description' => 'Teclado Mecánico',
+        'quantity' => 1,
+        'unit_value' => 84.75,
+        'unit_price' => 100.00,
+        'igv_type' => '10',
+        'igv_amount' => 15.25,
+        'line_total' => 100.00,
+    ]);
+
+    $quotationB = Quotation::withoutGlobalScopes()->create([
+        'company_id' => $companyB->id,
+        'customer_id' => $customerB->id,
+        'code' => 'COT-0009',
+        'valid_until' => '2026-12-20',
+        'currency' => 'PEN',
+        'subtotal' => 169.49,
+        'igv' => 30.51,
+        'total' => 200.00,
+        'status' => 'sent',
+        'public_token' => 'company-b-quote-tok',
+    ]);
+    $quotationB->items()->create([
+        'unit_code' => 'NIU',
+        'description' => 'SSD 500GB',
+        'quantity' => 1,
+        'unit_price' => 200.00,
+        'igv_type' => '10',
+        'line_total' => 200.00,
+    ]);
+
+    $this->actingAs($userA)
+        ->get('/p/company-b-nc-tok')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Public/InvoiceView', false)
+            ->where('invoice.company.ruc', '20600999888')
+            ->where('invoice.customer.name', 'CLIENTE EMPRESA B SAC')
+            ->where('invoice.customer.doc_number', '20555111222')
+            ->where('invoice.related_invoice.series', 'B001')
+            ->where('invoice.related_invoice.number', 10)
+        );
+
+    $ncPdf = $this->actingAs($userA)
+        ->get('/p/company-b-nc-tok/pdf')
+        ->assertOk()
+        ->assertHeader('content-type', 'application/pdf');
+    expect($ncPdf->getContent())->toStartWith('%PDF-1.');
+
+    $quotePdf = $this->actingAs($userA)
+        ->get('/q/company-b-quote-tok/pdf')
+        ->assertOk()
+        ->assertHeader('content-type', 'application/pdf');
+    expect($quotePdf->getContent())->toStartWith('%PDF-1.');
+
+    // Also verify direct service calls with unloaded relations while authenticated as another tenant
+    $this->actingAs($userA);
+    $freshNc = Invoice::withoutGlobalScopes()->findOrFail($creditNoteB->id);
+    $freshQuote = Quotation::withoutGlobalScopes()->findOrFail($quotationB->id);
+
+    expect(app(InvoicePdfGenerator::class)->render($freshNc))->toStartWith('%PDF-1.');
+    expect(app(QuotationPdfGenerator::class)->render($freshQuote))->toStartWith('%PDF-1.');
 });

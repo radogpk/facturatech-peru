@@ -13,7 +13,12 @@ class InvoicePdfGenerator
 {
     public function render(Invoice $invoice): string
     {
-        $invoice->loadMissing(['company', 'customer', 'items', 'relatedInvoice']);
+        $invoice->loadMissing([
+            'company',
+            'customer' => fn ($query) => $query->withoutGlobalScopes(),
+            'items',
+            'relatedInvoice' => fn ($query) => $query->withoutGlobalScopes(),
+        ]);
 
         $qrSvgDataUri = (new QRCode(new QROptions([
             'outputInterface' => QRMarkupSVG::class,
