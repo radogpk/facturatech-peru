@@ -11,21 +11,47 @@ const docTypeLabel: Record<string, string> = {
     '07': 'Nota Crédito',
 };
 
+type StatusFilter = 'all' | 'accepted' | 'queued' | 'attention';
+
+const statusFilterOptions: Array<{ key: StatusFilter; label: string }> = [
+    { key: 'all', label: 'Todos' },
+    { key: 'accepted', label: 'Aceptados' },
+    { key: 'queued', label: 'En cola SUNAT' },
+    { key: 'attention', label: 'Requieren atención' },
+];
+
 export default function InvoicesIndex({ invoices }: { invoices: Invoice[] }) {
     const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
     const filtered = useMemo(() => {
         const term = search.trim().toLowerCase();
-        if (!term) {
-            return invoices;
-        }
-        return invoices.filter(
-            (inv) =>
+        return invoices.filter((inv) => {
+            if (statusFilter === 'accepted' && !['accepted', 'accepted_with_obs'].includes(inv.sunat_status)) {
+                return false;
+            }
+            if (
+                statusFilter === 'queued' &&
+                !['pending_send', 'sending', 'pending_cdr_recovery', 'recovering_cdr'].includes(inv.sunat_status)
+            ) {
+                return false;
+            }
+            if (
+                statusFilter === 'attention' &&
+                !['rejected', 'failed_permanent', 'manual_review_needed', 'cdr_recovery_failed'].includes(inv.sunat_status)
+            ) {
+                return false;
+            }
+            if (!term) {
+                return true;
+            }
+            return (
                 `${inv.series}-${inv.number}`.toLowerCase().includes(term) ||
                 (inv.customer?.name ?? '').toLowerCase().includes(term) ||
-                (inv.customer?.doc_number ?? '').toLowerCase().includes(term),
-        );
-    }, [invoices, search]);
+                (inv.customer?.doc_number ?? '').toLowerCase().includes(term)
+            );
+        });
+    }, [invoices, search, statusFilter]);
 
     return (
         <AppLayout>
@@ -44,7 +70,7 @@ export default function InvoicesIndex({ invoices }: { invoices: Invoice[] }) {
                     </Link>
                 </div>
 
-                <div>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <input
                         type="search"
                         value={search}
@@ -52,6 +78,22 @@ export default function InvoicesIndex({ invoices }: { invoices: Invoice[] }) {
                         placeholder="Buscar por serie, número, cliente o RUC/DNI..."
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm sm:max-w-sm"
                     />
+                    <div className="flex flex-wrap gap-1.5">
+                        {statusFilterOptions.map((opt) => (
+                            <button
+                                key={opt.key}
+                                type="button"
+                                onClick={() => setStatusFilter(opt.key)}
+                                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                                    statusFilter === opt.key
+                                        ? 'bg-slate-900 text-white'
+                                        : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                                }`}
+                            >
+                                {opt.label}
+                            </button>
+                        ))}
+                    </div>
                 </div>
 
                 <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">

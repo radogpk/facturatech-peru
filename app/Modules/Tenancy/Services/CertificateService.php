@@ -3,6 +3,7 @@
 namespace App\Modules\Tenancy\Services;
 
 use App\Models\Company;
+use App\Models\Customer;
 use App\Models\Series;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
@@ -72,5 +73,19 @@ class CertificateService
                 ['doc_type' => $item['doc_type'], 'current_number' => 0, 'is_active' => true]
             );
         }
+    }
+
+    public function seedDefaultCustomer(Company $company): void
+    {
+        Customer::withoutGlobalScopes()->firstOrCreate(
+            [
+                'company_id' => $company->id,
+                'doc_type' => '0',
+                'doc_number' => '00000000',
+            ],
+            [
+                'name' => 'CLIENTES VARIOS',
+            ]
+        );
     }
 }

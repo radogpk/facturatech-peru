@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Company;
+use App\Models\Customer;
+use App\Models\Invoice;
 use App\Models\User;
 use App\Modules\Tenancy\Services\CertificateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -273,8 +275,114 @@ test('newly registered user without company can view settings and complete initi
         ->and($user->role)->toBe('admin')
         ->and($user->company->ruc)->toBe('20600777888')
         ->and($user->company->cdt_pem_path)->not->toBeNull()
-        ->and($user->company->series()->count())->toBe(4);
+        ->and($user->company->series()->count())->toBe(4)
+        ->and(
+            Customer::withoutGlobalScopes()
+                ->where('company_id', $user->company_id)
+                ->where('doc_type', '0')
+                ->where('doc_number', '00000000')
+                ->where('name', 'CLIENTES VARIOS')
+                ->exists()
+        )->toBeTrue();
 
     $this->actingAs($user)->get('/customers')->assertOk();
     $this->actingAs($user)->get('/invoices')->assertOk();
+});
+
+test('onboarding requires initial sol password and allows setting initial correlatives only on unused series', function () {
+    Storage::fake('local');
+
+    $this->post('/register', [
+        'name' => 'Operador Inicial',
+        'email' => 'inicial@techstore.pe',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+    ])->assertRedirect('/dashboard');
+
+    $user = User::where('email', 'inicial@techstore.pe')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post('/settings/company', [
+            'ruc' => '20601112223',
+            'razon_social' => 'INICIAL TECH SAC',
+            'direccion' => 'AV. AREQUIPA 200',
+            'ubigeo' => '150101',
+            'sunat_sol_user' => 'MODDATOS',
+            'sunat_sol_pass' => '',
+            'sunat_env' => 'beta',
+        ])
+        ->assertSessionHasErrors('sunat_sol_pass');
+
+    $this->actingAs($user)
+        ->post('/settings/company', [
+            'ruc' => '20601112223',
+            'razon_social' => 'INICIAL TECH SAC',
+            'direccion' => 'AV. AREQUIPA 200',
+            'ubigeo' => '150101',
+            'sunat_sol_user' => 'MODDATOS',
+            'sunat_sol_pass' => 'moddatos',
+            'sunat_env' => 'beta',
+        ])
+        ->assertRedirect('/settings/company');
+
+    $user->refresh();
+    $f001 = $user->company->series()->where('prefix', 'F001')->firstOrFail();
+    $b001 = $user->company->series()->where('prefix', 'B001')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post('/settings/company', [
+            'ruc' => '20601112223',
+            'razon_social' => 'INICIAL TECH SAC',
+            'direccion' => 'AV. AREQUIPA 200',
+            'ubigeo' => '150101',
+            'sunat_sol_user' => 'MODDATOS',
+            'sunat_env' => 'beta',
+            'series_numbers' => [
+                $f001->id => 120,
+                $b001->id => 45,
+            ],
+        ])
+        ->assertRedirect('/settings/company');
+
+    expect($f001->fresh()->current_number)->toBe(120)
+        ->and($b001->fresh()->current_number)->toBe(45);
+
+    $customer = Customer::withoutGlobalScopes()
+        ->where('company_id', $user->company_id)
+        ->firstOrFail();
+
+    Invoice::withoutGlobalScopes()->create([
+        'company_id' => $user->company_id,
+        'customer_id' => $customer->id,
+        'doc_type' => '01',
+        'series' => 'F001',
+        'number' => 121,
+        'issue_date' => now()->toDateString(),
+        'issued_at' => now(),
+        'sunat_deadline_at' => now()->addDays(3),
+        'subtotal' => 100.00,
+        'igv' => 18.00,
+        'total' => 118.00,
+        'hash_cpe' => 'HASH-INIT',
+        'qr_payload' => 'QR-INIT',
+        'xml_path' => 'cpe/init.xml',
+        'sunat_status' => 'pending_send',
+        'public_token' => 'tok-init-correlative',
+    ]);
+
+    $this->actingAs($user)
+        ->post('/settings/company', [
+            'ruc' => '20601112223',
+            'razon_social' => 'INICIAL TECH SAC',
+            'direccion' => 'AV. AREQUIPA 200',
+            'ubigeo' => '150101',
+            'sunat_sol_user' => 'MODDATOS',
+            'sunat_env' => 'beta',
+            'series_numbers' => [
+                $f001->id => 999,
+            ],
+        ])
+        ->assertRedirect('/settings/company');
+
+    expect($f001->fresh()->current_number)->toBe(120);
 });

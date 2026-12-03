@@ -21,15 +21,36 @@ class ItemController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
+        Item::create($this->validatePayload($request));
+
+        return back()->with('success', 'Ítem guardado.');
+    }
+
+    public function update(Request $request, Item $item): RedirectResponse
+    {
+        $item->update($this->validatePayload($request, $item));
+
+        return back()->with('success', 'Ítem actualizado.');
+    }
+
+    public function toggle(Item $item): RedirectResponse
+    {
+        $item->update(['is_active' => ! $item->is_active]);
+
+        return back()->with('success', $item->is_active ? 'Ítem activado.' : 'Ítem desactivado.');
+    }
+
+    private function validatePayload(Request $request, ?Item $item = null): array
+    {
+        return $request->validate([
             'type' => ['required', 'in:product,service'],
             'code' => [
                 'required',
                 'string',
                 'max:40',
-                Rule::unique('items', 'code')->where(
-                    fn ($query) => $query->where('company_id', $request->user()->company_id)
-                ),
+                Rule::unique('items', 'code')
+                    ->ignore($item?->id)
+                    ->where(fn ($query) => $query->where('company_id', $request->user()->company_id)),
             ],
             'name' => ['required', 'string', 'max:255'],
             'unit_code' => ['required', 'in:NIU,ZZ'],
@@ -38,9 +59,5 @@ class ItemController extends Controller
             'is_detraction_eligible' => ['boolean'],
             'detraction_code' => ['nullable', 'string', 'max:4'],
         ]);
-
-        Item::create($validated);
-
-        return back()->with('success', 'Ítem guardado.');
     }
 }

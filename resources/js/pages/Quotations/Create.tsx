@@ -6,10 +6,19 @@ import { Customer, InvoiceItem, Item } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
 import { FormEvent, useMemo, useState } from 'react';
 
+interface PrefillOrder {
+    id: number;
+    code: string;
+    customer_id: number;
+    description: string;
+    estimated_total: number;
+}
+
 interface QuotationsCreateProps {
     customers: Customer[];
     items: Item[];
     serviceOrderId?: number | null;
+    prefillOrder?: PrefillOrder | null;
 }
 
 type QuotationFormData = {
@@ -31,16 +40,36 @@ const emptyLine = (): InvoiceItem => ({
     detraction_code: null,
 });
 
-export default function QuotationsCreate({ customers, items, serviceOrderId = null }: QuotationsCreateProps) {
+export default function QuotationsCreate({
+    customers,
+    items,
+    serviceOrderId = null,
+    prefillOrder = null,
+}: QuotationsCreateProps) {
     const [selectedCatalogItemId, setSelectedCatalogItemId] = useState('');
     const defaultValidUntil = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
 
+    const initialItems: InvoiceItem[] = prefillOrder
+        ? [
+              {
+                  item_id: null,
+                  unit_code: 'ZZ',
+                  description: prefillOrder.description,
+                  quantity: 1,
+                  unit_price: Number(prefillOrder.estimated_total) > 0 ? Number(prefillOrder.estimated_total) : 0,
+                  igv_type: '10',
+                  is_detraction_eligible: true,
+                  detraction_code: '020',
+              },
+          ]
+        : [emptyLine()];
+
     const { data, setData, post, processing, errors } = useForm<QuotationFormData>({
-        customer_id: '',
-        service_order_id: serviceOrderId,
+        customer_id: prefillOrder ? prefillOrder.customer_id : '',
+        service_order_id: prefillOrder ? prefillOrder.id : serviceOrderId,
         valid_until: defaultValidUntil,
         notes: '',
-        items: [emptyLine()],
+        items: initialItems,
     });
 
     const summary = useMemo(() => calculateLiveTaxes('01', data.items), [data.items]);
@@ -96,6 +125,12 @@ export default function QuotationsCreate({ customers, items, serviceOrderId = nu
                     <h1 className="text-xl font-bold text-slate-900">Nueva Cotización</h1>
                     <p className="text-sm text-slate-600">Prepara una propuesta con PDF listo para compartir</p>
                 </div>
+
+                {prefillOrder && (
+                    <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                        Pre-cargada desde la orden de servicio <strong>{prefillOrder.code}</strong>
+                    </div>
+                )}
 
                 <FormErrors errors={errors} />
 

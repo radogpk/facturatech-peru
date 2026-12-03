@@ -2,7 +2,7 @@ import { FormErrors } from '@/components/FormErrors';
 import AppLayout from '@/layouts/AppLayout';
 import { CompanySettings } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
-import { FormEvent } from 'react';
+import { FormEvent, useEffect } from 'react';
 
 export default function CompanySettingsPage({ company }: { company: CompanySettings }) {
     const { data, setData, post, processing, errors } = useForm<{
@@ -17,6 +17,7 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
         sunat_env: 'beta' | 'prod';
         cdt_file: File | null;
         cdt_password: string;
+        series_numbers: Record<string, string>;
     }>({
         ruc: company.ruc ?? '',
         razon_social: company.razon_social ?? '',
@@ -29,7 +30,15 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
         sunat_env: company.sunat_env ?? 'beta',
         cdt_file: null,
         cdt_password: '',
+        series_numbers: Object.fromEntries(company.series.map((s) => [String(s.id), String(s.current_number)])),
     });
+
+    useEffect(() => {
+        setData(
+            'series_numbers',
+            Object.fromEntries(company.series.map((s) => [String(s.id), String(s.current_number)])),
+        );
+    }, [company.series, setData]);
 
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
@@ -127,14 +136,16 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
                         </div>
                         <div>
                             <label className="mb-1 block text-xs font-medium text-slate-700">
-                                Clave SOL (dejar vacío para mantener)
+                                {company.has_sol_pass ? 'Clave SOL (dejar vacío para mantener)' : 'Clave SOL *'}
                             </label>
                             <input
                                 type="password"
                                 value={data.sunat_sol_pass}
                                 onChange={(e) => setData('sunat_sol_pass', e.target.value)}
                                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                                required={!company.has_sol_pass}
                             />
+                            {errors.sunat_sol_pass && <p className="text-xs text-red-600">{errors.sunat_sol_pass}</p>}
                         </div>
                         <div>
                             <label className="mb-1 block text-xs font-medium text-slate-700">Entorno SUNAT</label>
@@ -191,6 +202,55 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
                         </div>
                     </div>
 
+                    <div className="space-y-2 border-t border-slate-200 pt-4">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-sm font-semibold text-slate-900">Series activas</h2>
+                            {company.series.some((s) => s.can_edit_correlative) && (
+                                <span className="text-xs text-slate-500">
+                                    Puedes fijar el correlativo inicial mientras la serie no tenga CPE emitidos
+                                </span>
+                            )}
+                        </div>
+                        {company.series.length === 0 ? (
+                            <p className="text-xs text-slate-500">
+                                Se sembrarán F001, B001, FC01, BC01 y el cliente genérico CLIENTES VARIOS al guardar.
+                            </p>
+                        ) : (
+                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                {company.series.map((s) => (
+                                    <div key={s.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                                        <div className="font-bold text-slate-900">{s.prefix}</div>
+                                        <div className="mb-2 text-slate-600">
+                                            Tipo {s.doc_type} · Actual: {s.current_number}
+                                        </div>
+                                        {s.can_edit_correlative ? (
+                                            <div>
+                                                <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                                                    Último correlativo emitido
+                                                </label>
+                                                <input
+                                                    type="number"
+                                                    min={0}
+                                                    max={99999999}
+                                                    value={data.series_numbers[String(s.id)] ?? String(s.current_number)}
+                                                    onChange={(e) =>
+                                                        setData('series_numbers', {
+                                                            ...data.series_numbers,
+                                                            [String(s.id)]: e.target.value,
+                                                        })
+                                                    }
+                                                    className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                                                />
+                                            </div>
+                                        ) : (
+                                            <div className="text-[11px] text-slate-500">Bloqueada (ya tiene CPE)</div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
                     <div className="flex justify-end pt-2">
                         <button
                             type="submit"
@@ -201,24 +261,6 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
                         </button>
                     </div>
                 </form>
-
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-                    <h2 className="mb-2 text-sm font-semibold text-slate-900">Series activas</h2>
-                    {company.series.length === 0 ? (
-                        <p className="text-xs text-slate-500">Se sembrarán F001, B001, FC01 y BC01 al guardar.</p>
-                    ) : (
-                        <div className="grid gap-2 sm:grid-cols-4">
-                            {company.series.map((s) => (
-                                <div key={s.id} className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
-                                    <div className="font-bold text-slate-900">{s.prefix}</div>
-                                    <div className="text-slate-600">
-                                        Tipo {s.doc_type} · Correlativo: {s.current_number}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
             </div>
         </AppLayout>
     );

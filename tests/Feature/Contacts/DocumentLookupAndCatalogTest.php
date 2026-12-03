@@ -283,3 +283,72 @@ test('company can create detraction-eligible service item and regular product it
         ->and($product->is_detraction_eligible)->toBeFalse()
         ->and($product->price_pen)->toBe(299.9);
 });
+
+test('company can update and toggle items while enforcing tenant isolation and unique code per company', function () {
+    $companyA = Company::factory()->create();
+    $companyB = Company::factory()->create();
+    $userA = User::factory()->create(['company_id' => $companyA->id]);
+    $userB = User::factory()->create(['company_id' => $companyB->id]);
+
+    $itemA = Item::factory()->create([
+        'company_id' => $companyA->id,
+        'code' => 'PRD-RAM16',
+        'name' => 'RAM DDR4 16GB',
+        'price_pen' => 180.00,
+        'is_active' => true,
+    ]);
+    $otherA = Item::factory()->create([
+        'company_id' => $companyA->id,
+        'code' => 'SRV-CLEAN',
+        'name' => 'Limpieza Física',
+        'price_pen' => 90.00,
+    ]);
+
+    $this->actingAs($userA)
+        ->patch("/items/{$itemA->id}", [
+            'type' => 'product',
+            'code' => 'PRD-RAM16',
+            'name' => 'RAM DDR4 16GB Kingston',
+            'unit_code' => 'NIU',
+            'price_pen' => 195.00,
+            'igv_type' => '10',
+            'is_detraction_eligible' => false,
+        ])
+        ->assertRedirect();
+
+    expect($itemA->fresh()->name)->toBe('RAM DDR4 16GB Kingston')
+        ->and($itemA->fresh()->price_pen)->toBe(195.0);
+
+    $this->actingAs($userA)
+        ->patchJson("/items/{$itemA->id}", [
+            'type' => 'product',
+            'code' => $otherA->code,
+            'name' => 'Duplicado',
+            'unit_code' => 'NIU',
+            'price_pen' => 100.00,
+            'igv_type' => '10',
+        ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['code']);
+
+    $this->actingAs($userA)
+        ->patch("/items/{$itemA->id}/toggle")
+        ->assertRedirect();
+
+    expect($itemA->fresh()->is_active)->toBeFalse();
+
+    $this->actingAs($userB)
+        ->patch("/items/{$itemA->id}/toggle")
+        ->assertNotFound();
+
+    $this->actingAs($userB)
+        ->patch("/items/{$itemA->id}", [
+            'type' => 'product',
+            'code' => 'PRD-HACK',
+            'name' => 'Cross tenant',
+            'unit_code' => 'NIU',
+            'price_pen' => 10.00,
+            'igv_type' => '10',
+        ])
+        ->assertNotFound();
+});

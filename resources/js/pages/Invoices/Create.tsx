@@ -184,11 +184,18 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
                             </div>
                         )}
 
+                        {!data.customer_id && (
+                            <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-600">
+                                Selecciona o registra un cliente para continuar al paso de ítems.
+                            </div>
+                        )}
+
                         <div className="flex justify-end">
                             <button
                                 type="button"
                                 onClick={() => setStep(2)}
-                                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+                                disabled={!data.customer_id}
+                                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                             >
                                 Continuar a ítems →
                             </button>
@@ -372,6 +379,18 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
                             </div>
                         </div>
 
+                        {data.doc_type === '03' && summary.total > 700 && selectedCustomer?.doc_type === '0' && (
+                            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                                <strong>SUNAT requiere identificar al comprador:</strong> las Boletas mayores a S/ 700.00 no pueden emitirse a Clientes Varios (Doc. 0). Regresa al Paso 1 para elegir DNI, CE o Pasaporte.
+                            </div>
+                        )}
+
+                        {data.doc_type === '01' && selectedCustomer && selectedCustomer.doc_type !== '6' && (
+                            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                                <strong>La Factura exige RUC (tipo 6):</strong> regresa al Paso 1 para seleccionar un cliente con RUC o cambiar a Boleta.
+                            </div>
+                        )}
+
                         {summary.appliesDetraction && (
                             <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900">
                                 <div className="font-bold">Detracción 12% Cód. {summary.detractionCode}</div>
@@ -407,7 +426,12 @@ export default function InvoicesCreate({ customers, items, prefill }: InvoicesCr
                             </button>
                             <button
                                 type="submit"
-                                disabled={processing || !data.customer_id}
+                                disabled={
+                                    processing ||
+                                    !data.customer_id ||
+                                    (data.doc_type === '03' && summary.total > 700 && selectedCustomer?.doc_type === '0') ||
+                                    (data.doc_type === '01' && Boolean(selectedCustomer) && selectedCustomer?.doc_type !== '6')
+                                }
                                 className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                             >
                                 {processing ? 'Firmando XML...' : 'Emitir Comprobante SUNAT'}

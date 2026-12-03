@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Tenancy;
 
 use App\Http\Controllers\Controller;
 use App\Models\Company;
+use App\Models\Invoice;
+use App\Models\Series;
 use App\Modules\Tenancy\Services\CertificateService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,6 +19,13 @@ class CompanySettingsController extends Controller
     public function edit(Request $request): Response
     {
         $company = $request->user()->company()->with('series')->first();
+        $usedSeriesPrefixes = $company
+            ? Invoice::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->distinct()
+                ->pluck('series')
+                ->all()
+            : [];
 
         return Inertia::render('settings/Company', [
             'company' => $company ? [
@@ -28,10 +37,18 @@ class CompanySettingsController extends Controller
                 'ubigeo' => $company->ubigeo,
                 'cta_detraccion' => $company->cta_detraccion,
                 'sunat_sol_user' => $company->sunat_sol_user,
+                'has_sol_pass' => ! empty($company->sunat_sol_pass_enc),
                 'sunat_env' => $company->sunat_env,
                 'has_cdt' => ! empty($company->cdt_pem_path),
                 'cdt_expires_at' => $company->cdt_expires_at?->toIso8601String(),
-                'series' => $company->series,
+                'series' => $company->series->map(fn (Series $series) => [
+                    'id' => $series->id,
+                    'doc_type' => $series->doc_type,
+                    'prefix' => $series->prefix,
+                    'current_number' => $series->current_number,
+                    'is_active' => $series->is_active,
+                    'can_edit_correlative' => ! in_array($series->prefix, $usedSeriesPrefixes, true),
+                ])->values(),
             ] : [
                 'id' => null,
                 'ruc' => '',
@@ -41,6 +58,7 @@ class CompanySettingsController extends Controller
                 'ubigeo' => '150101',
                 'cta_detraccion' => '',
                 'sunat_sol_user' => '',
+                'has_sol_pass' => false,
                 'sunat_env' => 'beta',
                 'has_cdt' => false,
                 'cdt_expires_at' => null,
@@ -65,10 +83,17 @@ class CompanySettingsController extends Controller
             'ubigeo' => ['required', 'digits:6'],
             'cta_detraccion' => ['nullable', 'string', 'max:40'],
             'sunat_sol_user' => ['required', 'string', 'max:50'],
-            'sunat_sol_pass' => ['nullable', 'string', 'max:100'],
+            'sunat_sol_pass' => [
+                Rule::requiredIf(fn () => $company === null || empty($company->sunat_sol_pass_enc)),
+                'nullable',
+                'string',
+                'max:100',
+            ],
             'sunat_env' => ['required', 'in:beta,prod'],
             'cdt_file' => ['nullable', 'file', 'max:2048'],
             'cdt_password' => ['nullable', 'string', 'max:100'],
+            'series_numbers' => ['nullable', 'array'],
+            'series_numbers.*' => ['nullable', 'integer', 'min:0', 'max:99999999'],
         ]);
 
         $updateData = [
@@ -110,6 +135,31 @@ class CompanySettingsController extends Controller
             }
 
             $certService->seedDefaultSeries($company);
+            $certService->seedDefaultCustomer($company);
+
+            foreach ($validated['series_numbers'] ?? [] as $seriesId => $startingNumber) {
+                if ($startingNumber === null || $startingNumber === '') {
+                    continue;
+                }
+
+                $series = Series::withoutGlobalScopes()
+                    ->where('company_id', $company->id)
+                    ->whereKey((int) $seriesId)
+                    ->first();
+
+                if ($series === null) {
+                    continue;
+                }
+
+                $hasInvoices = Invoice::withoutGlobalScopes()
+                    ->where('company_id', $company->id)
+                    ->where('series', $series->prefix)
+                    ->exists();
+
+                if (! $hasInvoices) {
+                    $series->update(['current_number' => (int) $startingNumber]);
+                }
+            }
         });
 
         return redirect('/settings/company')->with('success', 'Configuración guardada.');

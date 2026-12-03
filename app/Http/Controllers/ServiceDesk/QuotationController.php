@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\Item;
 use App\Models\Quotation;
+use App\Models\ServiceOrder;
+use App\Modules\BillingCore\DTOs\InvoiceLineDto;
+use App\Modules\BillingCore\Services\TaxCalculator;
 use App\Modules\ServiceDesk\Services\QuotationToInvoiceMapper;
 use App\Modules\ServiceDesk\Services\SequentialCodeGenerator;
 use Illuminate\Http\RedirectResponse;
@@ -27,15 +30,32 @@ class QuotationController extends Controller
 
     public function create(Request $request): Response
     {
+        $serviceOrderId = $request->query('service_order_id') ? (int) $request->query('service_order_id') : null;
+        $serviceOrder = $serviceOrderId ? ServiceOrder::find($serviceOrderId) : null;
+
         return Inertia::render('Quotations/Create', [
             'customers' => Customer::orderBy('name')->get(),
             'items' => Item::where('is_active', true)->orderBy('name')->get(),
-            'serviceOrderId' => $request->query('service_order_id') ? (int) $request->query('service_order_id') : null,
+            'serviceOrderId' => $serviceOrder?->id,
+            'prefillOrder' => $serviceOrder ? [
+                'id' => $serviceOrder->id,
+                'code' => $serviceOrder->code,
+                'customer_id' => $serviceOrder->customer_id,
+                'description' => trim(implode(' · ', array_filter([
+                    $serviceOrder->code,
+                    trim("{$serviceOrder->device_type} {$serviceOrder->brand_model}"),
+                    $serviceOrder->diagnosis ?: $serviceOrder->problem_description,
+                ]))),
+                'estimated_total' => (float) $serviceOrder->estimated_total,
+            ] : null,
         ]);
     }
 
-    public function store(Request $request, SequentialCodeGenerator $codeGenerator): RedirectResponse
-    {
+    public function store(
+        Request $request,
+        SequentialCodeGenerator $codeGenerator,
+        TaxCalculator $taxCalculator
+    ): RedirectResponse {
         $companyId = $request->user()->company_id;
         $validated = $request->validate([
             'customer_id' => ['required', Rule::exists('customers', 'id')->where('company_id', $companyId)],
@@ -53,36 +73,46 @@ class QuotationController extends Controller
             'items.*.detraction_code' => ['nullable', 'string', 'max:4'],
         ]);
 
-        DB::transaction(function () use ($companyId, $validated, $codeGenerator): void {
-            $subtotal = 0.0;
-            $igv = 0.0;
-            $total = 0.0;
-            $lines = [];
+        $lineDtos = array_map(
+            fn (array $row) => new InvoiceLineDto(
+                itemId: isset($row['item_id']) ? (int) $row['item_id'] : null,
+                unitCode: $row['unit_code'],
+                description: $row['description'],
+                quantity: (float) $row['quantity'],
+                unitPrice: (float) $row['unit_price'],
+                igvType: $row['igv_type'],
+                isDetractionEligible: (bool) ($row['is_detraction_eligible'] ?? false),
+                detractionCode: $row['detraction_code'] ?? null,
+            ),
+            $validated['items'],
+        );
 
-            foreach ($validated['items'] as $row) {
-                $lineTotal = round($row['quantity'] * $row['unit_price'], 2);
-                $lineBase = $row['igv_type'] === '10' ? round($lineTotal / 1.18, 2) : $lineTotal;
-                $lineIgv = round($lineTotal - $lineBase, 2);
-                $subtotal = round($subtotal + $lineBase, 2);
-                $igv = round($igv + $lineIgv, 2);
-                $total = round($total + $lineTotal, 2);
-                $lines[] = [
-                    ...$row,
-                    'is_detraction_eligible' => (bool) ($row['is_detraction_eligible'] ?? false),
-                    'detraction_code' => $row['detraction_code'] ?? null,
-                    'line_total' => $lineTotal,
-                ];
-            }
+        $calculation = $taxCalculator->calculate('03', $lineDtos, null);
+        $lines = array_map(
+            fn (array $computed) => [
+                'item_id' => $computed['item_id'],
+                'unit_code' => $computed['unit_code'],
+                'description' => $computed['description'],
+                'quantity' => $computed['quantity'],
+                'unit_price' => $computed['unit_price'],
+                'igv_type' => $computed['igv_type'],
+                'is_detraction_eligible' => $computed['is_detraction_eligible'],
+                'detraction_code' => $computed['detraction_code'],
+                'line_total' => $computed['line_total'],
+            ],
+            $calculation->computedLines,
+        );
 
+        DB::transaction(function () use ($companyId, $validated, $codeGenerator, $calculation, $lines): void {
             $quotation = Quotation::create([
                 'customer_id' => $validated['customer_id'],
                 'service_order_id' => $validated['service_order_id'] ?? null,
                 'code' => $codeGenerator->next($companyId, Quotation::class, 'COT'),
                 'valid_until' => $validated['valid_until'],
                 'currency' => 'PEN',
-                'subtotal' => $subtotal,
-                'igv' => $igv,
-                'total' => $total,
+                'subtotal' => $calculation->subtotal,
+                'igv' => $calculation->igv,
+                'total' => $calculation->total,
                 'notes' => $validated['notes'] ?? null,
                 'status' => 'sent',
                 'public_token' => Str::random(48),
@@ -93,8 +123,15 @@ class QuotationController extends Controller
         return redirect('/quotations')->with('success', 'Cotización generada.');
     }
 
-    public function convert(Request $request, Quotation $quotation, QuotationToInvoiceMapper $mapper): Response
-    {
+    public function convert(
+        Request $request,
+        Quotation $quotation,
+        QuotationToInvoiceMapper $mapper
+    ): Response|RedirectResponse {
+        if ($quotation->status === 'invoiced') {
+            return redirect('/quotations')->with('error', "La cotización {$quotation->code} ya fue convertida a comprobante.");
+        }
+
         $request->validate([
             'doc_type' => ['nullable', 'in:01,03'],
         ]);

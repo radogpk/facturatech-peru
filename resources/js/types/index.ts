@@ -174,6 +174,7 @@ export interface SeriesItem {
     prefix: string;
     current_number: number;
     is_active: boolean;
+    can_edit_correlative?: boolean;
 }
 
 export interface CompanySettings {
@@ -185,6 +186,7 @@ export interface CompanySettings {
     ubigeo: string;
     cta_detraccion?: string | null;
     sunat_sol_user?: string | null;
+    has_sol_pass?: boolean;
     sunat_env: 'beta' | 'prod';
     has_cdt: boolean;
     cdt_expires_at?: string | null;

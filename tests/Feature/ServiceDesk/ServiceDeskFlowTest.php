@@ -381,3 +381,78 @@ test('service order and quotation codes remain sequential across deletions and p
 
     expect(Quotation::where('code', 'COT-0003')->exists())->toBeTrue();
 });
+
+test('quotation create prefills tenant service order and blocks re-converting invoiced quotations', function () {
+    $this->withoutVite();
+
+    $companyA = Company::factory()->create([
+        'cdt_pem_path' => 'tenants/1/cert.pem',
+        'sunat_sol_user' => 'MODDATOS',
+    ]);
+    $companyB = Company::factory()->create();
+    $userA = User::factory()->create(['company_id' => $companyA->id]);
+    $customerA = Customer::factory()->create(['company_id' => $companyA->id, 'doc_type' => '6', 'doc_number' => '20555555551']);
+    $customerB = Customer::factory()->create(['company_id' => $companyB->id]);
+
+    $orderA = ServiceOrder::create([
+        'company_id' => $companyA->id,
+        'customer_id' => $customerA->id,
+        'code' => 'OS-0001',
+        'device_type' => 'Laptop',
+        'brand_model' => 'ASUS ROG',
+        'problem_description' => 'No da video',
+        'diagnosis' => 'Reballing GPU + pasta térmica',
+        'status' => 'ready',
+        'estimated_total' => 850.00,
+        'received_at' => now(),
+    ]);
+
+    $orderB = ServiceOrder::create([
+        'company_id' => $companyB->id,
+        'customer_id' => $customerB->id,
+        'code' => 'OS-0001',
+        'device_type' => 'PC',
+        'brand_model' => 'Otra',
+        'problem_description' => 'Ajena',
+        'status' => 'received',
+        'estimated_total' => 100.00,
+        'received_at' => now(),
+    ]);
+
+    $this->actingAs($userA)
+        ->get("/quotations/create?service_order_id={$orderA->id}")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Quotations/Create', false)
+            ->where('serviceOrderId', $orderA->id)
+            ->where('prefillOrder.customer_id', $customerA->id)
+            ->where('prefillOrder.estimated_total', 850)
+        );
+
+    $this->actingAs($userA)
+        ->get("/quotations/create?service_order_id={$orderB->id}")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Quotations/Create', false)
+            ->where('serviceOrderId', null)
+            ->where('prefillOrder', null)
+        );
+
+    $invoicedQuote = Quotation::create([
+        'company_id' => $companyA->id,
+        'customer_id' => $customerA->id,
+        'code' => 'COT-0099',
+        'valid_until' => now()->addDays(7)->toDateString(),
+        'currency' => 'PEN',
+        'subtotal' => 100.00,
+        'igv' => 18.00,
+        'total' => 118.00,
+        'status' => 'invoiced',
+        'public_token' => 'tok-invoiced-quote',
+    ]);
+
+    $this->actingAs($userA)
+        ->get("/quotations/{$invoicedQuote->id}/convert")
+        ->assertRedirect('/quotations')
+        ->assertSessionHas('error');
+});

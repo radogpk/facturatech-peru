@@ -4,7 +4,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { formatPen } from '@/lib/tax';
 import { Invoice } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 
 const docTitle: Record<string, string> = {
     '01': 'Factura Electrónica',
@@ -27,9 +27,26 @@ export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
     const waPhone = cleanDigits.startsWith('51') && cleanDigits.length > 9 ? cleanDigits.slice(2) : cleanDigits;
     const whatsappHref = `https://wa.me/${waPhone ? `51${waPhone}` : ''}?text=${encodeURIComponent(publicUrl)}`;
 
+    const isInFlight = ['pending_send', 'sending', 'pending_cdr_recovery', 'recovering_cdr'].includes(invoice.sunat_status);
     const canRetry = ['pending_send', 'pending_cdr_recovery'].includes(invoice.sunat_status);
     const canEmitCreditNote = ['accepted', 'accepted_with_obs'].includes(invoice.sunat_status) && invoice.doc_type !== '07';
     const cdrAvailable = ['accepted', 'accepted_with_obs'].includes(invoice.sunat_status) && Boolean(invoice.cdr_path);
+
+    useEffect(() => {
+        if (!isInFlight) {
+            return;
+        }
+        let attempts = 0;
+        const timer = window.setInterval(() => {
+            attempts += 1;
+            router.reload({ only: ['invoice'] });
+            if (attempts >= 10) {
+                window.clearInterval(timer);
+            }
+        }, 3000);
+
+        return () => window.clearInterval(timer);
+    }, [isInFlight, invoice.id]);
 
     const handleCreditNote = (e: FormEvent) => {
         e.preventDefault();
@@ -76,6 +93,12 @@ export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
                         </Link>
                     </div>
                 </div>
+
+                {isInFlight && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                        Enviando comprobante a SUNAT en segundo plano. Esta vista se actualiza automáticamente cuando llega el CDR.
+                    </div>
+                )}
 
                 {invoice.sunat_message && (
                     <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-xs">

@@ -35,6 +35,8 @@ Route::middleware(['auth'])->group(function () {
 
         Route::get('/items', [ItemController::class, 'index'])->name('items.index');
         Route::post('/items', [ItemController::class, 'store'])->name('items.store');
+        Route::patch('/items/{item}', [ItemController::class, 'update'])->name('items.update');
+        Route::patch('/items/{item}/toggle', [ItemController::class, 'toggle'])->name('items.toggle');
 
         Route::get('/service-orders', [ServiceOrderController::class, 'index'])->name('service-orders.index');
         Route::get('/service-orders/create', [ServiceOrderController::class, 'create'])->name('service-orders.create');
