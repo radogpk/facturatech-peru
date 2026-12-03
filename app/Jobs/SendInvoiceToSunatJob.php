@@ -6,9 +6,9 @@ use App\Models\Invoice;
 use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
 use App\Modules\SunatGateway\DTOs\SunatSendResult;
 use App\Modules\SunatGateway\Enums\SunatSendOutcome;
+use App\Support\CpeStorage;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Storage;
 
 class SendInvoiceToSunatJob implements ShouldQueue
 {
@@ -58,7 +58,7 @@ class SendInvoiceToSunatJob implements ShouldQueue
         $invoice->sunat_status = 'sending';
         $invoice->syncOriginalAttribute('sunat_status');
 
-        $xmlContent = Storage::disk('local')->get($invoice->xml_path);
+        $xmlContent = CpeStorage::disk()->get($invoice->xml_path);
         if (! is_string($xmlContent)) {
             $this->applyOutcome(
                 $invoice,
@@ -102,7 +102,7 @@ class SendInvoiceToSunatJob implements ShouldQueue
                     $invoice->series,
                     $invoice->number
                 );
-                Storage::disk('local')->put($cdrPath, $result->cdrZip);
+                CpeStorage::disk()->put($cdrPath, $result->cdrZip);
             }
 
             $invoice->update([

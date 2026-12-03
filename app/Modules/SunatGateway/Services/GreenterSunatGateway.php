@@ -7,6 +7,7 @@ use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
 use App\Modules\SunatGateway\DTOs\SunatBuildResult;
 use App\Modules\SunatGateway\DTOs\SunatSendResult;
 use App\Modules\SunatGateway\Enums\SunatSendOutcome;
+use App\Support\CpeStorage;
 use DateTime;
 use Greenter\Model\Client\Client;
 use Greenter\Model\Company\Address;
@@ -25,7 +26,6 @@ use Greenter\Ws\Services\ConsultCdrService;
 use Greenter\Ws\Services\SoapClient;
 use Greenter\Ws\Services\SunatEndpoints;
 use Greenter\Ws\Services\WsdlProvider;
-use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
 
@@ -38,7 +38,7 @@ class GreenterSunatGateway implements SunatGatewayInterface
     public function buildAndSign(Company $company, array $payload): SunatBuildResult
     {
         $pemContent = $company->cdt_pem_path
-            ? Storage::disk('local')->get($company->cdt_pem_path)
+            ? CpeStorage::disk()->get($company->cdt_pem_path)
             : null;
 
         if (! is_string($pemContent) || trim($pemContent) === '') {

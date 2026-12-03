@@ -12,8 +12,8 @@ use App\Models\Series;
 use App\Models\ServiceOrder;
 use App\Modules\BillingCore\DTOs\InvoiceInputDto;
 use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
+use App\Support\CpeStorage;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -169,7 +169,7 @@ class IssueInvoiceAction
                 $series->prefix,
                 $nextNumber
             );
-            Storage::disk('local')->put($xmlPath, $buildResult->xmlContent);
+            CpeStorage::disk()->put($xmlPath, $buildResult->xmlContent);
 
             $invoice = Invoice::withoutGlobalScopes()->create([
                 'company_id' => $company->id,

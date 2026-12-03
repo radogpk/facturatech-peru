@@ -9,12 +9,19 @@ use App\Http\Controllers\PublicDocumentController;
 use App\Http\Controllers\ServiceDesk\QuotationController;
 use App\Http\Controllers\ServiceDesk\ServiceOrderController;
 use App\Http\Controllers\Tenancy\CompanySettingsController;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', function () {
     return Inertia::render('welcome');
 })->name('home');
+
+Route::get('/up/db', function () {
+    DB::select('select 1');
+
+    return response()->json(['ok' => true]);
+})->name('health.db');
 
 Route::get('/p/{token}', [PublicDocumentController::class, 'showInvoice'])->name('public.invoices.show');
 Route::get('/p/{token}/pdf', [PublicDocumentController::class, 'downloadInvoicePdf'])->name('public.invoices.pdf');

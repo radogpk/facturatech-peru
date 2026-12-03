@@ -6,8 +6,8 @@ use App\Models\Invoice;
 use App\Models\Quotation;
 use App\Modules\DocumentDelivery\Services\InvoicePdfGenerator;
 use App\Modules\DocumentDelivery\Services\QuotationPdfGenerator;
+use App\Support\CpeStorage;
 use Illuminate\Http\Response as HttpResponse;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -79,7 +79,7 @@ class PublicDocumentController extends Controller
                     'line_total' => $item->line_total,
                 ])->values()->all(),
             ],
-            'cdrReady' => ! empty($invoice->cdr_path) && Storage::disk('local')->exists($invoice->cdr_path),
+            'cdrReady' => ! empty($invoice->cdr_path) && CpeStorage::disk()->exists($invoice->cdr_path),
         ]);
     }
 
@@ -106,17 +106,17 @@ class PublicDocumentController extends Controller
     public function downloadInvoiceXml(string $token): StreamedResponse
     {
         $invoice = Invoice::withoutGlobalScopes()->where('public_token', $token)->firstOrFail();
-        abort_unless(! empty($invoice->xml_path) && Storage::disk('local')->exists($invoice->xml_path), 404);
+        abort_unless(! empty($invoice->xml_path) && CpeStorage::disk()->exists($invoice->xml_path), 404);
 
-        return Storage::disk('local')->download($invoice->xml_path);
+        return CpeStorage::disk()->download($invoice->xml_path);
     }
 
     public function downloadInvoiceCdr(string $token): StreamedResponse
     {
         $invoice = Invoice::withoutGlobalScopes()->where('public_token', $token)->firstOrFail();
-        abort_unless(! empty($invoice->cdr_path) && Storage::disk('local')->exists($invoice->cdr_path), 404);
+        abort_unless(! empty($invoice->cdr_path) && CpeStorage::disk()->exists($invoice->cdr_path), 404);
 
-        return Storage::disk('local')->download($invoice->cdr_path);
+        return CpeStorage::disk()->download($invoice->cdr_path);
     }
 
     public function downloadQuotationPdf(string $token, QuotationPdfGenerator $pdf): HttpResponse
