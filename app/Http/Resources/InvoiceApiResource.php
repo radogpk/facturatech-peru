@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\Invoice;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/** @mixin Invoice */
+class InvoiceApiResource extends JsonResource
+{
+    public static $wrap = 'data';
+
+    /** @return array<string, mixed> */
+    public function toArray(Request $request): array
+    {
+        return self::present($this->resource);
+    }
+
+    /**
+     * Shared by API responses and webhook payloads.
+     *
+     * @return array<string, mixed>
+     */
+    public static function present(Invoice $invoice): array
+    {
+        $invoice->loadMissing([
+            'customer' => fn ($query) => $query->withoutGlobalScopes(),
+        ]);
+
+        return [
+            'id' => $invoice->id,
+            'external_id' => $invoice->external_id,
+            'channel' => $invoice->channel,
+            'doc_type' => $invoice->doc_type,
+            'series' => $invoice->series,
+            'number' => $invoice->number,
+            'document_number' => "{$invoice->series}-{$invoice->number}",
+            'issue_date' => $invoice->issue_date?->toDateString(),
+            'currency' => $invoice->currency,
+            'subtotal' => $invoice->subtotal,
+            'igv' => $invoice->igv,
+            'total' => $invoice->total,
+            'related_invoice_id' => $invoice->related_invoice_id,
+            'customer' => $invoice->customer ? [
+                'doc_type' => $invoice->customer->doc_type,
+                'doc_number' => $invoice->customer->doc_number,
+                'name' => $invoice->customer->name,
+            ] : null,
+            'sunat' => [
+                'status' => $invoice->sunat_status,
+                'code' => $invoice->sunat_code,
+                'message' => $invoice->sunat_message,
+                'is_final' => in_array($invoice->sunat_status, ['accepted', 'accepted_with_obs', 'rejected', 'failed_permanent'], true),
+            ],
+            'hash' => $invoice->hash_cpe,
+            'links' => [
+                'public' => route('public.invoices.show', $invoice->public_token),
+                'pdf' => route('public.invoices.pdf', $invoice->public_token),
+                'xml' => route('public.invoices.xml', $invoice->public_token),
+                'cdr' => $invoice->cdr_path ? route('public.invoices.cdr', $invoice->public_token) : null,
+            ],
+            'created_at' => $invoice->created_at?->toIso8601String(),
+        ];
+    }
+}

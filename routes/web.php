@@ -9,6 +9,7 @@ use App\Http\Controllers\PublicDocumentController;
 use App\Http\Controllers\ServiceDesk\QuotationController;
 use App\Http\Controllers\ServiceDesk\ServiceOrderController;
 use App\Http\Controllers\Tenancy\CompanySettingsController;
+use App\Http\Controllers\Tenancy\IntegrationSettingsController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -54,6 +55,11 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/quotations/create', [QuotationController::class, 'create'])->name('quotations.create');
         Route::post('/quotations', [QuotationController::class, 'store'])->name('quotations.store');
         Route::get('/quotations/{quotation}/convert', [QuotationController::class, 'convert'])->name('quotations.convert');
+
+        Route::get('/settings/integrations', [IntegrationSettingsController::class, 'edit'])->name('settings.integrations.edit');
+        Route::post('/settings/integrations/tokens', [IntegrationSettingsController::class, 'storeToken'])->name('settings.integrations.tokens.store');
+        Route::delete('/settings/integrations/tokens/{id}', [IntegrationSettingsController::class, 'revokeToken'])->whereNumber('id')->name('settings.integrations.tokens.revoke');
+        Route::post('/settings/integrations/webhook', [IntegrationSettingsController::class, 'updateWebhook'])->name('settings.integrations.webhook');
     });
 
     Route::middleware(['company.configured'])->group(function () {

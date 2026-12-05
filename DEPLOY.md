@@ -46,6 +46,19 @@ Arquitectura recomendada para 1 cliente en producción inicial:
 
 ---
 
+## Paso 2b: Dar de alta comercios y conectar la app de delivery
+
+El registro público está cerrado (`REGISTRATION_ENABLED=false`). Para cada comercio:
+
+1. En la **Shell** de Render ejecuta `php artisan users:create dueño@comercio.pe --name="Nombre"` y envíale el enlace que imprime para que defina su contraseña.
+2. El dueño entra, completa **Empresa / CDT** (RUC, usuario SOL, certificado).
+3. En **Integraciones / API** crea un token para la app de delivery y, si la app lo soporta, registra la URL del webhook.
+4. Para sumar cajeros a una empresa existente: `php artisan users:create caja@comercio.pe --ruc=20XXXXXXXXX --role=cashier`.
+
+La referencia de la API está en [`docs/API.md`](docs/API.md).
+
+---
+
 ## Paso 3: Evitar pausas del plan gratuito (Opcional, $0)
 
 - **Render Free** suspende el servicio tras **15 minutos sin tráfico** (~15–30 s en despertar en la primera visita del día).

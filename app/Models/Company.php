@@ -15,15 +15,28 @@ class Company extends Model
     protected $hidden = [
         'sunat_sol_pass_enc',
         'cdt_pem_path',
+        'webhook_secret_enc',
     ];
 
     protected function casts(): array
     {
         return [
             'sunat_sol_pass_enc' => 'encrypted',
+            'webhook_secret_enc' => 'encrypted',
             'cdt_expires_at' => 'datetime',
             'is_active' => 'boolean',
         ];
+    }
+
+    /** Certificate and SOL credentials are in place, so CPE can be signed and sent. */
+    public function isReadyToIssue(): bool
+    {
+        return ! empty($this->cdt_pem_path) && ! empty($this->sunat_sol_user);
+    }
+
+    public function apiTokens(): HasMany
+    {
+        return $this->hasMany(ApiToken::class);
     }
 
     public function series(): HasMany

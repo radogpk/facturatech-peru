@@ -9,9 +9,7 @@ export default function AppLayout({ children }: PropsWithChildren) {
     const navLinkClass = (path: string, exact = false) => {
         const active = exact ? url === path : url.startsWith(path);
         return `rounded-md px-3 py-2 text-sm transition-colors ${
-            active
-                ? 'bg-slate-900 font-semibold text-white'
-                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+            active ? 'bg-slate-900 font-semibold text-white' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
         }`;
     };
 
@@ -47,6 +45,11 @@ export default function AppLayout({ children }: PropsWithChildren) {
                     <Link href="/settings/company" className={navLinkClass('/settings/company')}>
                         Empresa / CDT
                     </Link>
+                    {props.auth?.user?.role === 'admin' && props.auth?.user?.company_id && (
+                        <Link href="/settings/integrations" className={navLinkClass('/settings/integrations')}>
+                            Integraciones / API
+                        </Link>
+                    )}
                 </div>
 
                 <div className="border-t border-slate-200 pt-3">
@@ -83,9 +86,7 @@ export default function AppLayout({ children }: PropsWithChildren) {
                         </div>
                     )}
                     {flash?.error && (
-                        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
-                            {flash.error}
-                        </div>
+                        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">{flash.error}</div>
                     )}
                     {children}
                 </main>

@@ -1,4 +1,5 @@
-import { Head, useForm } from '@inertiajs/react';
+import { type SharedData } from '@/types';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import { LoaderCircle } from 'lucide-react';
 import { FormEventHandler } from 'react';
 
@@ -22,6 +23,7 @@ interface LoginProps {
 }
 
 export default function Login({ status, canResetPassword }: LoginProps) {
+    const { canRegister } = usePage<SharedData>().props;
     const { data, setData, post, processing, errors, reset } = useForm<LoginForm>({
         email: '',
         password: '',
@@ -96,12 +98,14 @@ export default function Login({ status, canResetPassword }: LoginProps) {
                     </Button>
                 </div>
 
-                <div className="text-muted-foreground text-center text-sm">
-                    ¿Aún no tienes cuenta?{' '}
-                    <TextLink href={route('register')} tabIndex={5}>
-                        Crear cuenta
-                    </TextLink>
-                </div>
+                {canRegister && (
+                    <div className="text-muted-foreground text-center text-sm">
+                        ¿Aún no tienes cuenta?{' '}
+                        <TextLink href={route('register')} tabIndex={5}>
+                            Crear cuenta
+                        </TextLink>
+                    </div>
+                )}
             </form>
 
             {status && <div className="mb-4 text-center text-sm font-medium text-green-600">{status}</div>}

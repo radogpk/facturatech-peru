@@ -14,5 +14,7 @@ readonly class InvoiceInputDto
         public ?int $relatedInvoiceId = null,
         public ?string $creditNoteReasonCode = null,
         public ?string $creditNoteReasonDesc = null,
+        public ?string $externalId = null,
+        public string $channel = 'web',
     ) {}
 }

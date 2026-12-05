@@ -22,6 +22,8 @@ services:
         sync: false
       - key: APP_URL
         sync: false
+      - key: REGISTRATION_ENABLED
+        value: false
       - key: LOG_CHANNEL
         value: stderr
       - key: DB_CONNECTION

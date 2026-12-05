@@ -112,6 +112,7 @@ class SendInvoiceToSunatJob implements ShouldQueue
                 'cdr_path' => $cdrPath,
                 'next_retry_at' => null,
             ]);
+            $this->notifyIntegration($invoice);
 
             return;
         }
@@ -123,6 +124,7 @@ class SendInvoiceToSunatJob implements ShouldQueue
                 'sunat_message' => $result->message,
                 'next_retry_at' => null,
             ]);
+            $this->notifyIntegration($invoice);
 
             return;
         }
@@ -136,6 +138,7 @@ class SendInvoiceToSunatJob implements ShouldQueue
                 'retry_count' => $nextRetryCount,
                 'next_retry_at' => null,
             ]);
+            $this->notifyIntegration($invoice);
 
             return;
         }
@@ -148,5 +151,12 @@ class SendInvoiceToSunatJob implements ShouldQueue
             'retry_count' => $nextRetryCount,
             'next_retry_at' => now()->addMinutes($minutes),
         ]);
+    }
+
+    private function notifyIntegration(Invoice $invoice): void
+    {
+        if (! empty($invoice->company?->webhook_url)) {
+            DeliverInvoiceWebhookJob::dispatch($invoice->id);
+        }
     }
 }

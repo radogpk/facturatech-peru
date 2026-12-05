@@ -11,7 +11,7 @@ class EnsureCompanyConfigured
     public function handle(Request $request, Closure $next): Response
     {
         $company = $request->user()?->company;
-        if (! $company || empty($company->cdt_pem_path) || empty($company->sunat_sol_user)) {
+        if (! $company || ! $company->isReadyToIssue()) {
             return redirect('/settings/company');
         }
 

@@ -11,6 +11,7 @@ use App\Models\Quotation;
 use App\Models\Series;
 use App\Models\ServiceOrder;
 use App\Modules\BillingCore\DTOs\InvoiceInputDto;
+use App\Modules\BillingCore\DTOs\InvoiceLineDto;
 use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
 use App\Support\CpeStorage;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,40 @@ class IssueInvoiceAction
         private TaxCalculator $calculator,
         private SunatGatewayInterface $gateway,
     ) {}
+
+    /** Issues a credit note that reverses every line of the original document. */
+    public function issueFullCreditNote(
+        Company $company,
+        Invoice $original,
+        string $reasonCode,
+        string $reasonDesc,
+        ?string $externalId = null,
+        string $channel = 'web',
+    ): Invoice {
+        $original->loadMissing('items');
+
+        $lines = $original->items->map(fn ($item) => new InvoiceLineDto(
+            itemId: $item->item_id,
+            unitCode: $item->unit_code,
+            description: $item->description,
+            quantity: (float) $item->quantity,
+            unitPrice: (float) $item->unit_price,
+            igvType: $item->igv_type,
+            isDetractionEligible: (bool) $item->is_detraction_eligible,
+            detractionCode: $item->detraction_code,
+        ))->all();
+
+        return $this->execute($company, new InvoiceInputDto(
+            docType: '07',
+            customerId: $original->customer_id,
+            items: $lines,
+            relatedInvoiceId: $original->id,
+            creditNoteReasonCode: $reasonCode,
+            creditNoteReasonDesc: $reasonDesc,
+            externalId: $externalId,
+            channel: $channel,
+        ));
+    }
 
     public function execute(Company $company, InvoiceInputDto $input): Invoice
     {
@@ -194,6 +229,8 @@ class IssueInvoiceAction
 
             $invoice = Invoice::withoutGlobalScopes()->create([
                 'company_id' => $company->id,
+                'external_id' => $input->externalId,
+                'channel' => $input->channel,
                 'customer_id' => $customer->id,
                 'quotation_id' => $input->quotationId,
                 'service_order_id' => $input->serviceOrderId,
