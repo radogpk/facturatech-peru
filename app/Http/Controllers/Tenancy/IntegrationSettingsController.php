@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Tenancy;
 
 use App\Http\Controllers\Controller;
 use App\Models\ApiToken;
+use App\Models\AuditLog;
 use App\Models\Company;
+use App\Support\PublicUrlGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -38,7 +40,8 @@ class IntegrationSettingsController extends Controller
         $company = $this->adminCompany($request);
         $validated = $request->validate(['name' => ['required', 'string', 'max:100']]);
 
-        [, $plain] = ApiToken::issue($company, $validated['name'], $request->user());
+        [$token, $plain] = ApiToken::issue($company, $validated['name'], $request->user());
+        AuditLog::record('api_token.created', "Creó el token de API {$token->name}", $token, [], $company->id);
 
         return redirect('/settings/integrations')
             ->with('newToken', $plain)
@@ -49,10 +52,11 @@ class IntegrationSettingsController extends Controller
     {
         $company = $this->adminCompany($request);
 
-        ApiToken::where('company_id', $company->id)
-            ->whereKey($id)
-            ->whereNull('revoked_at')
-            ->update(['revoked_at' => now()]);
+        $token = ApiToken::where('company_id', $company->id)->whereKey($id)->whereNull('revoked_at')->first();
+        if ($token !== null) {
+            $token->forceFill(['revoked_at' => now()])->save();
+            AuditLog::record('api_token.revoked', "Revocó el token de API {$token->name}", $token, [], $company->id);
+        }
 
         return redirect('/settings/integrations')->with('success', 'Token revocado.');
     }
@@ -82,6 +86,13 @@ class IntegrationSettingsController extends Controller
             $redirect->with('newWebhookSecret', $secret);
         }
         $company->save();
+        AuditLog::record(
+            $url ? 'webhook.updated' : 'webhook.disabled',
+            $url ? "Configuró el webhook {$url}".($mustCreateSecret ? ' con un secreto nuevo' : '') : 'Desactivó el webhook',
+            $company,
+            array_filter(['url' => $url, 'new_secret' => $mustCreateSecret ?: null]),
+            $company->id,
+        );
 
         return $redirect->with('success', $url ? 'Webhook guardado.' : 'Webhook desactivado.');
     }
@@ -97,12 +108,8 @@ class IntegrationSettingsController extends Controller
     /** Rejects obvious internal targets so a tenant cannot make the server call its own network. */
     private function assertPublicHost(string $url): void
     {
-        $host = strtolower(trim((string) parse_url($url, PHP_URL_HOST), '[]'));
-        $isIp = filter_var($host, FILTER_VALIDATE_IP) !== false;
-        $isPublicIp = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
-
-        if ($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.internal') || ($isIp && ! $isPublicIp)) {
-            throw ValidationException::withMessages(['url' => 'El webhook debe apuntar a un dominio público.']);
+        if (PublicUrlGuard::resolvePublicIp($url) === null) {
+            throw ValidationException::withMessages(['url' => 'El webhook debe apuntar a un dominio público que exista.']);
         }
     }
 }

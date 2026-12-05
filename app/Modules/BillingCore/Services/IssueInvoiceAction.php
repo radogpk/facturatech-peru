@@ -3,6 +3,7 @@
 namespace App\Modules\BillingCore\Services;
 
 use App\Jobs\SendInvoiceToSunatJob;
+use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -20,6 +21,8 @@ use Illuminate\Validation\ValidationException;
 
 class IssueInvoiceAction
 {
+    private const DOC_LABELS = ['01' => 'la factura', '03' => 'la boleta', '07' => 'la nota de crédito'];
+
     /** Credit notes in these statuses never reached SUNAT as valid, so another one may be issued. */
     public const VOID_STATUSES = CreditNoteBalance::VOID_STATUSES;
 
@@ -323,6 +326,19 @@ class IssueInvoiceAction
 
             return $invoice;
         });
+
+        AuditLog::record(
+            $invoice->doc_type === '07' ? 'credit_note.issued' : 'invoice.issued',
+            sprintf('Emitió %s %s-%d por S/ %s', self::DOC_LABELS[$invoice->doc_type] ?? $invoice->doc_type, $invoice->series, $invoice->number, number_format((float) $invoice->total, 2)),
+            $invoice,
+            array_filter([
+                'channel' => $invoice->channel,
+                'external_id' => $invoice->external_id,
+                'total' => (float) $invoice->total,
+                'related_invoice_id' => $invoice->related_invoice_id,
+                'reason_code' => $invoice->credit_note_reason_code,
+            ], fn ($value) => $value !== null),
+        );
 
         SendInvoiceToSunatJob::dispatch($invoice->id);
 

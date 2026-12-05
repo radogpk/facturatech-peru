@@ -56,6 +56,9 @@ export default function AppLayout({ children }: PropsWithChildren) {
                             <Link href="/settings/integrations" className={navLinkClass('/settings/integrations')}>
                                 Integraciones / API
                             </Link>
+                            <Link href="/settings/activity" className={navLinkClass('/settings/activity')}>
+                                Actividad
+                            </Link>
                         </>
                     )}
                     {props.auth?.user?.is_platform_admin === true && (

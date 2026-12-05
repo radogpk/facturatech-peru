@@ -68,6 +68,7 @@ class InvoiceApiResource extends JsonResource
             'links' => [
                 'public' => route('public.invoices.show', $invoice->public_token),
                 'pdf' => route('public.invoices.pdf', $invoice->public_token),
+                'ticket' => route('public.invoices.pdf', [$invoice->public_token, 'format' => 'ticket']),
                 'xml' => route('public.invoices.xml', $invoice->public_token),
                 'cdr' => $invoice->cdr_path ? route('public.invoices.cdr', $invoice->public_token) : null,
             ],

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Billing;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\SendInvoiceToSunatJob;
+use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Item;
@@ -103,6 +104,7 @@ class InvoiceController extends Controller
     {
         if (in_array($invoice->sunat_status, ['pending_send', 'pending_cdr_recovery'], true)) {
             $invoice->update(['next_retry_at' => now()]);
+            AuditLog::record('invoice.retry_requested', "Pidió reintentar el envío de {$invoice->series}-{$invoice->number} a SUNAT", $invoice);
             SendInvoiceToSunatJob::dispatch($invoice->id);
         }
 

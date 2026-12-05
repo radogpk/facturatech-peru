@@ -181,6 +181,14 @@ export default function InvoicesShow({ invoice, creditNotes = [], creditBalance 
                             Descargar PDF A4
                         </a>
                         <a
+                            href={`/p/${invoice.public_token}/pdf?format=ticket`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded-md bg-white px-3 py-1.5 font-medium text-slate-800 ring-1 ring-slate-300 hover:bg-slate-50"
+                        >
+                            Ticket 80 mm
+                        </a>
+                        <a
                             href={`/p/${invoice.public_token}/xml`}
                             className="rounded-md bg-white px-3 py-1.5 font-medium text-slate-800 ring-1 ring-slate-300 hover:bg-slate-50"
                         >

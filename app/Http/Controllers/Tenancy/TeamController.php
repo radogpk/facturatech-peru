@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenancy;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\User;
 use App\Support\AccountInvitation;
@@ -16,6 +17,8 @@ use Inertia\Response;
 /** Company admins invite cashiers/admins, change roles and remove access, without the platform owner. */
 class TeamController extends Controller
 {
+    private const ROLE_LABELS = ['admin' => 'administrador', 'cashier' => 'cajero'];
+
     public function index(Request $request): Response
     {
         $company = $this->adminCompany($request);
@@ -47,6 +50,7 @@ class TeamController extends Controller
             'role' => $validated['role'],
         ]);
         $link = AccountInvitation::send($user);
+        AuditLog::record('member.invited', "Invitó a {$user->email} como ".self::ROLE_LABELS[$user->role], $user, ['role' => $user->role], $company->id);
 
         return redirect('/settings/team')
             ->with('inviteLink', ['email' => $user->email, 'url' => $link])
@@ -63,7 +67,11 @@ class TeamController extends Controller
             $this->ensureAnotherAdminRemains($company, $member);
         }
 
+        $previousRole = $member->role;
         $member->forceFill(['role' => $validated['role']])->save();
+        if ($previousRole !== $member->role) {
+            AuditLog::record('member.role_changed', "Cambió el rol de {$member->email} a ".self::ROLE_LABELS[$member->role], $member, ['from' => $previousRole, 'to' => $member->role], $company->id);
+        }
 
         return redirect('/settings/team')->with('success', "Rol de {$member->email} actualizado.");
     }
@@ -80,6 +88,7 @@ class TeamController extends Controller
 
         $email = $member->email;
         $member->delete();
+        AuditLog::record('member.removed', "Quitó el acceso a {$email}", null, ['user_id' => $id, 'email' => $email], $company->id);
 
         return redirect('/settings/team')->with('success', "Se quitó el acceso a {$email}.");
     }

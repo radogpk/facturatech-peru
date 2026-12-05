@@ -8,6 +8,8 @@ Facturación electrónica SUNAT como servicio (SaaS) para comercios pequeños, p
 - **API e integraciones:** API REST con tokens por comercio, idempotencia por id de pedido y webhooks firmados con el resultado de SUNAT. Ver [`docs/API.md`](docs/API.md).
 - **Operación del SaaS:** panel de plataforma para invitar comercios, ver su uso, suspender por falta de pago y fijar el límite mensual de cada plan. Cada dueño nuevo ve una guía de primeros pasos hasta emitir en producción.
 - **Para el comercio:** dashboard, equipo (administradores y cajeros), reporte de ventas mensual para el contador (CSV para Excel), alertas por correo de rechazos y plazos, PWA para celular.
+- **Para el cliente final:** enlace por WhatsApp, PDF A4 o ticket de 80 mm para impresora térmica, y correo automático con el comprobante cuando SUNAT lo acepta (si dejó su correo).
+- **Integridad y auditoría:** los comprobantes emitidos no se pueden editar ni borrar (lo impide también la base de datos) y una bitácora inalterable registra quién emitió, quién cambió el certificado o el usuario SOL, quién entró y desde qué IP.
 - **Flujos de servicio técnico:** órdenes de servicio y cotizaciones convertibles en comprobante.
 
 ## Stack
@@ -58,6 +60,10 @@ php artisan test --group=sunat-beta           # envía XML reales al entorno bet
 | `users:platform-admin correo [--revoke]` | Dar o quitar acceso al panel de plataforma. |
 | `invoices:rescue-pending` | Reencola envíos a SUNAT trabados o con reintento vencido (programado cada 10 min). |
 | `invoices:alert-deadlines` | Avisa por correo de comprobantes que vencen su plazo en menos de 24 h (programado cada hora). |
+
+## Análisis de producto y competencia
+
+Posicionamiento, comparación con Nubefact, Alegra, Bsale y el facturador gratuito de SUNAT, arquitectura y hoja de ruta: [`docs/ANALISIS.md`](docs/ANALISIS.md).
 
 ## Despliegue
 

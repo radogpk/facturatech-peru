@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\User;
@@ -131,6 +132,7 @@ class PlatformController extends Controller
             'suspended_reason' => $validated['reason'],
             'suspended_at' => now(),
         ])->save();
+        AuditLog::record('company.suspended', "Suspendió {$company->razon_social}: {$validated['reason']}", $company, ['reason' => $validated['reason']], $company->id);
 
         return back()->with('success', "{$company->razon_social} fue suspendida. Sus comprobantes ya emitidos se siguen enviando a SUNAT.");
     }
@@ -140,7 +142,9 @@ class PlatformController extends Controller
         $validated = $request->validate(['monthly_quota' => ['nullable', 'integer', 'min:1', 'max:1000000']]);
         $company = Company::findOrFail($id);
 
+        $previousQuota = $company->monthly_quota;
         $company->forceFill(['monthly_quota' => $validated['monthly_quota'] ?? null])->save();
+        AuditLog::record('company.plan_changed', "Cambió el plan de {$company->razon_social} a ".($company->monthly_quota ? "{$company->monthly_quota} comprobantes al mes" : 'sin límite'), $company, ['from' => $previousQuota, 'to' => $company->monthly_quota], $company->id);
 
         return back()->with('success', $company->monthly_quota
             ? "Plan de {$company->razon_social}: {$company->monthly_quota} comprobantes al mes."
@@ -158,6 +162,7 @@ class PlatformController extends Controller
         ]);
 
         $user = AccountInvitation::create([...$validated, 'company_id' => null, 'role' => 'admin']);
+        AuditLog::record('owner.invited', "Invitó al comercio de {$user->email}", $user);
 
         return $this->withInviteLink($user, AccountInvitation::send($user), "Invitación creada para {$user->email}.");
     }
@@ -173,6 +178,7 @@ class PlatformController extends Controller
     {
         $user = $this->pendingOwner($id);
         $user->delete();
+        AuditLog::record('owner.invitation_cancelled', "Canceló la invitación de {$user->email}", null, ['email' => $user->email]);
 
         return redirect('/platform')->with('success', "Invitación de {$user->email} cancelada.");
     }
@@ -199,6 +205,7 @@ class PlatformController extends Controller
             'suspended_reason' => null,
             'suspended_at' => null,
         ])->save();
+        AuditLog::record('company.reactivated', "Reactivó {$company->razon_social}", $company, [], $company->id);
 
         return back()->with('success', "{$company->razon_social} fue reactivada.");
     }

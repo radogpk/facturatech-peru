@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Http\Resources\InvoiceApiResource;
 use App\Models\Invoice;
+use App\Support\PublicUrlGuard;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Http;
@@ -48,6 +49,12 @@ class DeliverInvoiceWebhookJob implements ShouldQueue
             return;
         }
 
+        // Checked again at delivery time: the domain may now point to an internal address.
+        $ip = PublicUrlGuard::resolvePublicIp($company->webhook_url);
+        if ($ip === null) {
+            throw new RuntimeException("El webhook {$company->webhook_url} no resuelve a una dirección pública; no se envió.");
+        }
+
         $body = json_encode([
             'event' => $event,
             'sent_at' => now()->toIso8601String(),
@@ -59,6 +66,7 @@ class DeliverInvoiceWebhookJob implements ShouldQueue
 
         $response = Http::timeout(10)
             ->withoutRedirecting()
+            ->withOptions(['curl' => PublicUrlGuard::pinOption($company->webhook_url, $ip)])
             ->withHeaders([
                 'X-FacturaTech-Event' => $event,
                 'X-FacturaTech-Signature' => "t={$timestamp},v1={$signature}",

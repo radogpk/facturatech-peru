@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenancy;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\Series;
@@ -115,7 +116,10 @@ class CompanySettingsController extends Controller
         $certContent = $uploadedFile ? file_get_contents($uploadedFile->getRealPath()) : null;
         $certExt = $uploadedFile ? strtolower($uploadedFile->getClientOriginalExtension()) : null;
 
-        DB::transaction(function () use ($user, $company, $updateData, $certContent, $certExt, $validated, $certService): void {
+        $isNew = $company === null;
+        $changed = [];
+
+        $company = DB::transaction(function () use ($user, $company, $updateData, $certContent, $certExt, $validated, $certService, &$changed): Company {
             if ($company === null) {
                 $company = Company::create($updateData);
                 $user->forceFill([
@@ -123,7 +127,9 @@ class CompanySettingsController extends Controller
                     'role' => 'admin',
                 ])->save();
             } else {
-                $company->update($updateData);
+                $company->fill($updateData);
+                $changed = array_keys($company->getDirty());
+                $company->save();
             }
 
             if ($certContent !== null) {
@@ -160,7 +166,24 @@ class CompanySettingsController extends Controller
                     $series->update(['current_number' => (int) $startingNumber]);
                 }
             }
+
+            return $company;
         });
+
+        // Field names only: the SOL password and certificate never go to the log.
+        $changed = array_map(fn (string $field) => $field === 'sunat_sol_pass_enc' ? 'sunat_sol_pass' : $field, $changed);
+        if ($certContent !== null) {
+            $changed[] = 'certificate';
+        }
+        if ($isNew || $changed !== []) {
+            AuditLog::record(
+                $isNew ? 'company.registered' : 'company.updated',
+                $isNew ? "Registró la empresa {$company->razon_social} (RUC {$company->ruc})" : 'Actualizó la configuración de la empresa: '.implode(', ', $changed),
+                $company,
+                array_filter(['fields' => $changed, 'sunat_env' => $company->sunat_env, 'cdt_expires_at' => $certContent !== null ? $company->cdt_expires_at?->toDateString() : null]),
+                $company->id,
+            );
+        }
 
         return redirect('/settings/company')->with('success', 'Configuración guardada.');
     }

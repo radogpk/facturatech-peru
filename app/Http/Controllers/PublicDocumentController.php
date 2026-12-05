@@ -7,6 +7,7 @@ use App\Models\Quotation;
 use App\Modules\DocumentDelivery\Services\InvoicePdfGenerator;
 use App\Modules\DocumentDelivery\Services\QuotationPdfGenerator;
 use App\Support\CpeStorage;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -83,8 +84,10 @@ class PublicDocumentController extends Controller
         ]);
     }
 
-    public function downloadInvoicePdf(string $token, InvoicePdfGenerator $pdf): HttpResponse
+    public function downloadInvoicePdf(Request $request, string $token, InvoicePdfGenerator $pdf): HttpResponse
     {
+        $format = in_array($request->query('format'), InvoicePdfGenerator::FORMATS, true) ? $request->query('format') : 'a4';
+
         $invoice = Invoice::withoutGlobalScopes()
             ->with([
                 'company',
@@ -95,9 +98,10 @@ class PublicDocumentController extends Controller
             ->where('public_token', $token)
             ->firstOrFail();
 
-        $filename = "{$invoice->company->ruc}-{$invoice->series}-{$invoice->number}.pdf";
+        $suffix = $format === 'ticket' ? '-ticket' : '';
+        $filename = "{$invoice->company->ruc}-{$invoice->series}-{$invoice->number}{$suffix}.pdf";
 
-        return response($pdf->render($invoice), 200, [
+        return response($pdf->render($invoice, $format), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => "inline; filename=\"{$filename}\"",
         ]);

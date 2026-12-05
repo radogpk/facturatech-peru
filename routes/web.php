@@ -10,6 +10,7 @@ use App\Http\Controllers\PublicDocumentController;
 use App\Http\Controllers\Reports\SalesReportController;
 use App\Http\Controllers\ServiceDesk\QuotationController;
 use App\Http\Controllers\ServiceDesk\ServiceOrderController;
+use App\Http\Controllers\Tenancy\ActivityController;
 use App\Http\Controllers\Tenancy\CompanySettingsController;
 use App\Http\Controllers\Tenancy\IntegrationSettingsController;
 use App\Http\Controllers\Tenancy\TeamController;
@@ -27,11 +28,14 @@ Route::get('/up/db', function () {
     return response()->json(['ok' => true]);
 })->name('health.db');
 
-Route::get('/p/{token}', [PublicDocumentController::class, 'showInvoice'])->name('public.invoices.show');
-Route::get('/p/{token}/pdf', [PublicDocumentController::class, 'downloadInvoicePdf'])->name('public.invoices.pdf');
-Route::get('/p/{token}/xml', [PublicDocumentController::class, 'downloadInvoiceXml'])->name('public.invoices.xml');
-Route::get('/p/{token}/cdr', [PublicDocumentController::class, 'downloadInvoiceCdr'])->name('public.invoices.cdr');
-Route::get('/q/{token}/pdf', [PublicDocumentController::class, 'downloadQuotationPdf'])->name('public.quotations.pdf');
+// Public receipt links (shared by WhatsApp): limited per IP because PDFs are expensive to render.
+Route::middleware('throttle:public-documents')->group(function () {
+    Route::get('/p/{token}', [PublicDocumentController::class, 'showInvoice'])->name('public.invoices.show');
+    Route::get('/p/{token}/pdf', [PublicDocumentController::class, 'downloadInvoicePdf'])->name('public.invoices.pdf');
+    Route::get('/p/{token}/xml', [PublicDocumentController::class, 'downloadInvoiceXml'])->name('public.invoices.xml');
+    Route::get('/p/{token}/cdr', [PublicDocumentController::class, 'downloadInvoiceCdr'])->name('public.invoices.cdr');
+    Route::get('/q/{token}/pdf', [PublicDocumentController::class, 'downloadQuotationPdf'])->name('public.quotations.pdf');
+});
 
 Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
@@ -66,6 +70,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/settings/team', [TeamController::class, 'store'])->name('settings.team.store');
         Route::patch('/settings/team/{id}', [TeamController::class, 'update'])->whereNumber('id')->name('settings.team.update');
         Route::delete('/settings/team/{id}', [TeamController::class, 'destroy'])->whereNumber('id')->name('settings.team.destroy');
+
+        Route::get('/settings/activity', [ActivityController::class, 'index'])->name('settings.activity');
 
         Route::get('/settings/integrations', [IntegrationSettingsController::class, 'edit'])->name('settings.integrations.edit');
         Route::post('/settings/integrations/tokens', [IntegrationSettingsController::class, 'storeToken'])->name('settings.integrations.tokens.store');

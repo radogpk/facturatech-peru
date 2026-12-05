@@ -12,6 +12,7 @@ use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
 use App\Modules\SunatGateway\DTOs\SunatBuildResult;
 use App\Modules\SunatGateway\DTOs\SunatSendResult;
 use App\Modules\SunatGateway\Enums\SunatSendOutcome;
+use App\Support\PublicUrlGuard;
 use App\Support\TenantContext;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
@@ -246,4 +247,19 @@ test('web users keep their own tenant scope after an api request in the same pro
     $this->actingAs($userB);
     expect(Invoice::count())->toBe(0)
         ->and(Invoice::withoutGlobalScopes()->where('company_id', $companyA->id)->count())->toBe(1);
+});
+
+test('webhook is not delivered when its domain now resolves to an internal address (DNS rebinding)', function () {
+    Http::fake();
+    [$company, $plain] = apiCompanyWithToken();
+    $company->update(['webhook_url' => 'https://hooks.example.com/sunat', 'webhook_secret_enc' => 'whsec_test']);
+    $invoiceId = $this->withToken($plain)->postJson('/api/v1/invoices', boletaPayload('PED-SSRF'))->json('data.id');
+    Invoice::withoutGlobalScopes()->whereKey($invoiceId)->update(['sunat_status' => 'accepted']);
+
+    foreach (['169.254.169.254', '10.0.0.5', '127.0.0.1', '100.64.1.1'] as $internalIp) {
+        PublicUrlGuard::resolveUsing(fn () => [$internalIp]);
+        expect(fn () => (new DeliverInvoiceWebhookJob($invoiceId))->handle())->toThrow(RuntimeException::class, 'dirección pública');
+    }
+
+    Http::assertNothingSent();
 });

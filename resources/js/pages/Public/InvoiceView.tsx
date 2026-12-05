@@ -72,16 +72,14 @@ export default function PublicInvoiceView({ invoice, cdrReady }: PublicInvoicePr
             <div className="mx-auto max-w-2xl space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                 <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-start sm:justify-between">
                     <div>
-                        <div className="text-lg font-bold text-slate-900">
-                            {invoice.company.nombre_comercial || invoice.company.razon_social}
-                        </div>
+                        <div className="text-lg font-bold text-slate-900">{invoice.company.nombre_comercial || invoice.company.razon_social}</div>
                         <div className="text-xs text-slate-600">{invoice.company.razon_social}</div>
                         <div className="text-xs text-slate-600">RUC: {invoice.company.ruc}</div>
                         <div className="text-xs text-slate-500">{invoice.company.direccion}</div>
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left sm:text-right">
-                        <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        <div className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
                             {docLabels[invoice.doc_type] ?? 'Comprobante'}
                         </div>
                         <div className="text-lg font-bold text-slate-900">
@@ -98,9 +96,7 @@ export default function PublicInvoiceView({ invoice, cdrReady }: PublicInvoicePr
                         <span className="text-xs font-medium text-slate-500">Cliente</span>
                         <div className="font-semibold text-slate-900">{invoice.customer.name}</div>
                         <div className="text-xs text-slate-600">Doc: {invoice.customer.doc_number}</div>
-                        {invoice.customer.address && (
-                            <div className="text-xs text-slate-500">{invoice.customer.address}</div>
-                        )}
+                        {invoice.customer.address && <div className="text-xs text-slate-500">{invoice.customer.address}</div>}
                     </div>
                     <div className="sm:text-right">
                         <span className="text-xs font-medium text-slate-500">Fecha de emisión</span>
@@ -115,9 +111,8 @@ export default function PublicInvoiceView({ invoice, cdrReady }: PublicInvoicePr
 
                 {invoice.operation_type === '1001' && (
                     <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-900">
-                        <strong>Operación sujeta a detracción ({invoice.detraction_percent ?? 12}%):</strong> Cód.{' '}
-                        {invoice.detraction_code ?? '020'} · Monto: {formatPen(invoice.detraction_amount ?? 0)} · Cta. BN:{' '}
-                        {invoice.detraction_account ?? '-'}
+                        <strong>Operación sujeta a detracción ({invoice.detraction_percent ?? 12}%):</strong> Cód. {invoice.detraction_code ?? '020'}{' '}
+                        · Monto: {formatPen(invoice.detraction_amount ?? 0)} · Cta. BN: {invoice.detraction_account ?? '-'}
                     </div>
                 )}
 
@@ -170,6 +165,14 @@ export default function PublicInvoiceView({ invoice, cdrReady }: PublicInvoicePr
                         className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
                     >
                         Descargar PDF A4
+                    </a>
+                    <a
+                        href={`/p/${invoice.public_token}/pdf?format=ticket`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-slate-800 ring-1 ring-slate-300 hover:bg-slate-50"
+                    >
+                        Ticket 80 mm
                     </a>
                     <a
                         href={`/p/${invoice.public_token}/xml`}

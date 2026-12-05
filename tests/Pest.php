@@ -1,5 +1,9 @@
 <?php
 
+use App\Support\PublicUrlGuard;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
 /*
 |--------------------------------------------------------------------------
 | Test Case
@@ -11,8 +15,12 @@
 |
 */
 
-pest()->extend(Tests\TestCase::class)
-    ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
+pest()->extend(TestCase::class)
+    ->use(RefreshDatabase::class)
+    ->beforeEach(function () {
+        // Webhook hosts resolve to a public documentation IP unless a test says otherwise: no real DNS in tests.
+        PublicUrlGuard::resolveUsing(fn (string $host) => ['203.0.113.10']);
+    })
     ->in('Feature');
 
 /*

@@ -7,6 +7,7 @@ use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
 use App\Modules\SunatGateway\DTOs\SunatSendResult;
 use App\Modules\SunatGateway\Enums\SunatSendOutcome;
 use App\Notifications\InvoiceNeedsAttention;
+use App\Notifications\InvoiceSentToCustomer;
 use App\Support\CpeStorage;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -115,6 +116,7 @@ class SendInvoiceToSunatJob implements ShouldQueue
                 'next_retry_at' => null,
             ]);
             $this->notifyIntegration($invoice);
+            $this->emailCustomer($invoice);
 
             return;
         }
@@ -167,5 +169,18 @@ class SendInvoiceToSunatJob implements ShouldQueue
                 Notification::send($admins, new InvoiceNeedsAttention($invoice));
             }
         }
+    }
+
+    /** Only customers who left an email; never the anonymous "CLIENTES VARIOS". */
+    private function emailCustomer(Invoice $invoice): void
+    {
+        $customer = $invoice->customer()->withoutGlobalScopes()->first();
+        $email = $customer?->email;
+
+        if ($customer === null || $customer->doc_type === '0' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return;
+        }
+
+        Notification::route('mail', $email)->notify(new InvoiceSentToCustomer($invoice));
     }
 }

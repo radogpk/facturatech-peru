@@ -11,7 +11,7 @@ Permite que un sistema externo (por ejemplo, la app de delivery) emita comproban
 ## Flujo recomendado para delivery
 
 1. Cuando el pedido se paga o se entrega, la app llama a `POST /invoices` con `external_id` = id del pedido.
-2. La respuesta (201) trae el comprobante con número, total y enlace público al PDF para enviarlo al cliente por WhatsApp.
+2. La respuesta (201) trae el comprobante con número, total y enlaces públicos: `links.pdf` (A4) para enviarlo por WhatsApp y `links.ticket` (80 mm) para la impresora térmica del local o del repartidor.
 3. El envío a SUNAT ocurre en segundo plano. El resultado llega por **webhook**; también puede consultarse con `GET /invoices/{id}`.
 4. Si la app reintenta la misma llamada (timeout, doble clic), se usa el mismo `external_id` y la API devuelve el **mismo** comprobante (200, cabecera `Idempotent-Replayed: true`). Nunca se emite dos veces.
 
@@ -49,6 +49,7 @@ curl -X POST https://<tu-dominio>/api/v1/invoices \
 | `customer.doc_type` | con `customer` | `1` DNI, `6` RUC, `4` carné de extranjería, `7` pasaporte, `0` sin documento. Factura exige `6`. |
 | `customer.doc_number` | con `customer` | DNI 8 dígitos, RUC 11 dígitos. |
 | `customer.name` | con `customer` | Nombre o razón social. |
+| `customer.email` | no | Si viene, el cliente recibe el comprobante por correo cuando SUNAT lo acepta. |
 | `items[].description` | sí | |
 | `items[].quantity` | sí | Mínimo 0.001. |
 | `items[].unit_price` | sí | Precio unitario **con IGV**. |
@@ -69,7 +70,7 @@ Respuesta `201`:
       { "line_id": 312, "description": "Costo de envío", "unit_code": "ZZ", "quantity": 1, "unit_price": 5.0, "igv_type": "10", "line_total": 5.0, "source_line_id": null }
     ],
     "sunat": { "status": "pending_send", "code": null, "message": null, "is_final": false },
-    "links": { "public": "https://.../p/<token>", "pdf": "https://.../p/<token>/pdf", "xml": "https://.../p/<token>/xml", "cdr": null }
+    "links": { "public": "https://.../p/<token>", "pdf": "https://.../p/<token>/pdf", "ticket": "https://.../p/<token>/pdf?format=ticket", "xml": "https://.../p/<token>/xml", "cdr": null }
   }
 }
 ```
