@@ -12,7 +12,9 @@ const docTitle: Record<string, string> = {
     '07': 'Nota de Crédito Electrónica',
 };
 
-export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
+type CreditNoteRef = { id: number; series: string; number: number };
+
+export default function InvoicesShow({ invoice, activeCreditNote = null }: { invoice: Invoice; activeCreditNote?: CreditNoteRef | null }) {
     const [phone, setPhone] = useState(invoice.customer?.phone ?? '');
     const [showCreditNoteForm, setShowCreditNoteForm] = useState(false);
 
@@ -221,7 +223,16 @@ export default function InvoicesShow({ invoice }: { invoice: Invoice }) {
                     </div>
                 </div>
 
-                {canEmitCreditNote && (
+                {activeCreditNote && (
+                    <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-xs">
+                        <span className="font-semibold text-slate-900">Nota de Crédito emitida:</span>{' '}
+                        <Link href={`/invoices/${activeCreditNote.id}`} className="font-medium text-blue-700 underline">
+                            {activeCreditNote.series}-{String(activeCreditNote.number).padStart(6, '0')}
+                        </Link>
+                    </div>
+                )}
+
+                {canEmitCreditNote && !activeCreditNote && (
                     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
                         <div className="flex items-center justify-between">
                             <span className="text-sm font-semibold text-slate-900">Nota de Crédito</span>

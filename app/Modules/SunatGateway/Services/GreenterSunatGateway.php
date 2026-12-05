@@ -7,7 +7,7 @@ use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
 use App\Modules\SunatGateway\DTOs\SunatBuildResult;
 use App\Modules\SunatGateway\DTOs\SunatSendResult;
 use App\Modules\SunatGateway\Enums\SunatSendOutcome;
-use App\Support\CpeStorage;
+use App\Support\CertificateVault;
 use DateTime;
 use Greenter\Model\Client\Client;
 use Greenter\Model\Company\Address;
@@ -37,9 +37,7 @@ class GreenterSunatGateway implements SunatGatewayInterface
 
     public function buildAndSign(Company $company, array $payload): SunatBuildResult
     {
-        $pemContent = $company->cdt_pem_path
-            ? CpeStorage::disk()->get($company->cdt_pem_path)
-            : null;
+        $pemContent = CertificateVault::get($company->cdt_pem_path);
 
         if (! is_string($pemContent) || trim($pemContent) === '') {
             throw new RuntimeException('No se encontró el certificado digital PEM de la empresa.');

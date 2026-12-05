@@ -5,7 +5,7 @@ namespace App\Modules\Tenancy\Services;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Series;
-use App\Support\CpeStorage;
+use App\Support\CertificateVault;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
@@ -47,9 +47,9 @@ class CertificateService
         }
 
         $expiresAt = CarbonImmutable::createFromTimestamp((int) $parsed['validTo_time_t']);
-        $path = "tenants/{$company->id}/cert.pem";
+        $path = "tenants/{$company->id}/cert.pem.enc";
 
-        CpeStorage::disk()->put($path, $pemContent);
+        CertificateVault::put($path, $pemContent);
         $company->update([
             'cdt_pem_path' => $path,
             'cdt_expires_at' => $expiresAt,

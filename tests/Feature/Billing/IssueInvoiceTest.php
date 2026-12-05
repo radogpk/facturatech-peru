@@ -278,6 +278,48 @@ test('credit note cannot reference another credit note and factura credit note u
     ])->assertSessionHasErrors('related_invoice_id');
 });
 
+test('a second credit note on the same invoice is rejected until the first one is rejected by SUNAT', function () {
+    $this->withoutVite();
+
+    $company = Company::factory()->create(['cdt_pem_path' => 'tenants/test/cert.pem']);
+    $user = User::factory()->create(['company_id' => $company->id]);
+    Series::create(['company_id' => $company->id, 'doc_type' => '01', 'prefix' => 'F001', 'current_number' => 0]);
+    Series::create(['company_id' => $company->id, 'doc_type' => '07', 'prefix' => 'FC01', 'current_number' => 0]);
+    $customer = Customer::factory()->create(['company_id' => $company->id, 'doc_type' => '6', 'doc_number' => '20555555555']);
+
+    $this->actingAs($user)->post('/invoices', [
+        'doc_type' => '01',
+        'customer_id' => $customer->id,
+        'items' => [['unit_code' => 'NIU', 'description' => 'Laptop', 'quantity' => 1, 'unit_price' => 500.00, 'igv_type' => '10']],
+    ])->assertRedirect();
+
+    $factura = Invoice::where('series', 'F001')->firstOrFail();
+    $factura->update(['sunat_status' => 'accepted']);
+
+    $payload = ['reason_code' => '01', 'reason_desc' => 'ANULACION DE LA OPERACION'];
+
+    $this->actingAs($user)->post("/invoices/{$factura->id}/credit-notes", $payload)->assertRedirect();
+    $firstCreditNote = Invoice::where('series', 'FC01')->sole();
+
+    // Still pending at SUNAT: a duplicate must be blocked and no correlative consumed.
+    $this->actingAs($user)->post("/invoices/{$factura->id}/credit-notes", $payload)
+        ->assertSessionHasErrors('related_invoice_id');
+    expect(Invoice::where('series', 'FC01')->count())->toBe(1)
+        ->and(Series::where('prefix', 'FC01')->value('current_number'))->toBe(1);
+
+    $this->actingAs($user)->get("/invoices/{$factura->id}")
+        ->assertInertia(fn (Assert $page) => $page->where('activeCreditNote.id', $firstCreditNote->id));
+
+    // Once SUNAT rejects the first credit note, a new one can be issued.
+    $firstCreditNote->update(['sunat_status' => 'rejected']);
+
+    $this->actingAs($user)->get("/invoices/{$factura->id}")
+        ->assertInertia(fn (Assert $page) => $page->where('activeCreditNote', null));
+
+    $this->actingAs($user)->post("/invoices/{$factura->id}/credit-notes", $payload)->assertRedirect();
+    expect(Invoice::where('series', 'FC01')->count())->toBe(2);
+});
+
 test('issue invoice action rejects cross-tenant quotationId and serviceOrderId at domain boundary', function () {
     $companyA = Company::factory()->create(['cdt_pem_path' => 'tenants/a/cert.pem']);
     $companyB = Company::factory()->create(['cdt_pem_path' => 'tenants/b/cert.pem']);

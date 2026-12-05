@@ -19,6 +19,9 @@ use Illuminate\Validation\ValidationException;
 
 class IssueInvoiceAction
 {
+    /** Credit notes in these statuses never reached SUNAT as valid, so another one may be issued. */
+    public const VOID_STATUSES = ['rejected', 'failed_permanent'];
+
     public function __construct(
         private TaxCalculator $calculator,
         private SunatGatewayInterface $gateway,
@@ -117,6 +120,24 @@ class IssueInvoiceAction
         }
 
         $invoice = DB::transaction(function () use ($company, $customer, $input, $calc, $relatedInvoice, $targetSeriesPrefix) {
+            if ($relatedInvoice !== null) {
+                // Lock the original document so two concurrent requests cannot both pass the duplicate check.
+                Invoice::withoutGlobalScopes()->whereKey($relatedInvoice->id)->lockForUpdate()->first();
+
+                $activeCreditNote = Invoice::withoutGlobalScopes()
+                    ->where('company_id', $company->id)
+                    ->where('doc_type', '07')
+                    ->where('related_invoice_id', $relatedInvoice->id)
+                    ->whereNotIn('sunat_status', self::VOID_STATUSES)
+                    ->first();
+
+                if ($activeCreditNote !== null) {
+                    throw ValidationException::withMessages([
+                        'related_invoice_id' => "El comprobante ya tiene la Nota de Crédito {$activeCreditNote->series}-{$activeCreditNote->number}.",
+                    ]);
+                }
+            }
+
             $series = Series::withoutGlobalScopes()
                 ->where('company_id', $company->id)
                 ->where('prefix', $targetSeriesPrefix)

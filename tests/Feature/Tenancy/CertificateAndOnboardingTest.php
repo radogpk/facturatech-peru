@@ -5,6 +5,7 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\User;
 use App\Modules\Tenancy\Services\CertificateService;
+use App\Support\CertificateVault;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
@@ -49,12 +50,27 @@ test('installFromPkcs12 converts pfx to private pem and records expiry', functio
     $expiresAt = $service->installFromPkcs12($company, $pfx, 'secret123');
     $company->refresh();
 
-    expect($company->cdt_pem_path)->toBe("tenants/{$company->id}/cert.pem")
+    expect($company->cdt_pem_path)->toBe("tenants/{$company->id}/cert.pem.enc")
         ->and($expiresAt->isFuture())->toBeTrue();
 
-    $pem = Storage::disk('local')->get($company->cdt_pem_path);
+    $stored = Storage::disk('local')->get($company->cdt_pem_path);
+    expect($stored)->not->toContain('PRIVATE KEY')
+        ->and($stored)->not->toContain('CERTIFICATE');
+
+    $pem = CertificateVault::get($company->cdt_pem_path);
     expect($pem)->toContain('BEGIN PRIVATE KEY')
         ->and($pem)->toContain('BEGIN CERTIFICATE');
+});
+
+test('certificate vault still reads legacy plain PEM files', function () {
+    Storage::fake('local');
+    $pair = makeTestCertAndKey();
+    $plain = $pair['pkey']."\n".$pair['cert'];
+    Storage::disk('local')->put('tenants/legacy/cert.pem', $plain);
+
+    expect(CertificateVault::get('tenants/legacy/cert.pem'))->toBe($plain)
+        ->and(CertificateVault::get(null))->toBeNull()
+        ->and(CertificateVault::get('tenants/missing/cert.pem'))->toBeNull();
 });
 
 test('installFromPkcs12 rejects wrong password with validation exception', function () {

@@ -77,8 +77,14 @@ class InvoiceController extends Controller
 
     public function show(Invoice $invoice): Response
     {
+        $activeCreditNote = Invoice::where('doc_type', '07')
+            ->where('related_invoice_id', $invoice->id)
+            ->whereNotIn('sunat_status', IssueInvoiceAction::VOID_STATUSES)
+            ->first(['id', 'series', 'number']);
+
         return Inertia::render('Invoices/Show', [
             'invoice' => $invoice->load(['customer', 'items', 'relatedInvoice']),
+            'activeCreditNote' => $activeCreditNote,
         ]);
     }
 
