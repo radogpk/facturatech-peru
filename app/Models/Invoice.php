@@ -28,6 +28,13 @@ class Invoice extends Model
 
     public const CURRENCY_SYMBOLS = ['PEN' => 'S/', 'USD' => 'US$'];
 
+    /** SUNAT statuses grouped the way the document list filters them. */
+    public const STATUS_GROUPS = [
+        'accepted' => ['accepted', 'accepted_with_obs'],
+        'queued' => ['pending_send', 'sending', 'pending_cdr_recovery', 'recovering_cdr'],
+        'attention' => ['rejected', 'failed_permanent', 'manual_review_needed', 'cdr_recovery_failed'],
+    ];
+
     protected static function booted(): void
     {
         static::updating(function (Invoice $invoice) {
@@ -57,6 +64,7 @@ class Invoice extends Model
             'detraction_amount' => 'float',
             'exchange_rate' => 'float',
             'installments' => 'array',
+            'settled_at' => 'datetime',
             'retry_count' => 'integer',
         ];
     }
@@ -76,6 +84,18 @@ class Invoice extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /** Credit notes issued against this document (any status: callers filter out the void ones). */
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(Invoice::class, 'related_invoice_id')->withoutGlobalScopes()->where('doc_type', '07');
+    }
+
+    /** Collections received for a credit sale. */
+    public function receivablePayments(): HasMany
+    {
+        return $this->hasMany(ReceivablePayment::class)->withoutGlobalScopes();
     }
 
     public function relatedInvoice(): BelongsTo

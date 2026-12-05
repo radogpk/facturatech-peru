@@ -40,7 +40,7 @@ Datos de demostración (para probar o para enseñar el sistema a un cliente): un
 
 ```bash
 php artisan db:seed --class=DemoSeeder        # cuentas *@demo.test con contraseña "password" (se niega a correr en producción)
-php artisan queue:work --stop-when-empty      # los envía a SUNAT beta
+php artisan queue:work --queue=sunat,default --stop-when-empty   # los envía a SUNAT beta
 ```
 
 Entra como `plataforma@demo.test` (operador), `dueno@demo.test` (dueño) o `caja@demo.test` (cajero).
@@ -57,7 +57,9 @@ php artisan test --group=sunat-beta           # envía XML reales al entorno bet
 | Comando | Para qué |
 |---|---|
 | `users:create correo [--ruc=] [--role=admin\|cashier]` | Alta de un dueño de comercio o de un cajero en una empresa existente. |
-| `users:platform-admin correo [--revoke]` | Dar o quitar acceso al panel de plataforma. |
+| `users:platform-admin correo [--revoke]` | Dar o quitar acceso al panel de plataforma (exige verificación en dos pasos; `PLATFORM_REQUIRE_2FA`). |
+| `users:reset-2fa correo` | Quita la verificación en dos pasos a quien perdió su celular y sus códigos de respaldo. |
+| `subscriptions:remind` | Avisa a los comercios cuyo plan vence (15, 3 y 0 días antes, y al día siguiente) y te manda la lista de cobros (programado a las 09:00). |
 | `invoices:rescue-pending` | Reencola envíos a SUNAT trabados o con reintento vencido (programado cada 10 min). |
 | `invoices:alert-deadlines` | Avisa por correo de comprobantes que vencen su plazo en menos de 24 h (programado cada hora). |
 | `backup:run [--keep-days=30]` | Respaldo cifrado de la base de datos en el almacenamiento S3 (programado a las 03:15). |
@@ -77,7 +79,7 @@ Primer cliente (trámites SUNAT del comercio, prueba en beta, paso a producción
 ## Antes de vender: checklist de salida a producción
 
 **Infraestructura**
-- [ ] Plan pagado del servidor (el gratuito se duerme y detiene la cola de envíos a SUNAT). Idealmente web y worker de cola como servicios separados.
+- [ ] Plan pagado del servidor (el gratuito se duerme y detiene la cola de envíos a SUNAT). Web y worker como servicios separados con la misma imagen (`CONTAINER_ROLE`): paso a paso en [`docs/ESCALAR.md`](docs/ESCALAR.md).
 - [ ] Respaldo diario activo (`backup:run`, en verde en **Estado del sistema**) y una prueba de restauración hecha al menos una vez. Copia semanal fuera de Supabase.
 - [ ] `APP_KEY` guardado fuera del servidor: sin él no se pueden descifrar certificados ni claves SOL. Si se rota, usar `APP_PREVIOUS_KEYS`.
 - [ ] SMTP configurado (`MAIL_*`) y probado: sin él no llegan invitaciones ni alertas.

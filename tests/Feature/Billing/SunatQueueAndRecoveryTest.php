@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\RescuePendingInvoicesCommand;
 use App\Jobs\SendInvoiceToSunatJob;
 use App\Models\Company;
 use App\Models\Customer;
@@ -382,4 +383,46 @@ test('job is idempotent when invoice is recovering_cdr and rescue command rescue
     Queue::assertPushed(SendInvoiceToSunatJob::class, 1);
     Queue::assertPushed(SendInvoiceToSunatJob::class, fn (SendInvoiceToSunatJob $job) => $job->invoiceId === $recovering->id);
     Queue::assertNotPushed(SendInvoiceToSunatJob::class, fn (SendInvoiceToSunatJob $job) => $job->invoiceId === $recentRecovering->id);
+});
+
+test('rescue requeues a due document once per grace window, on the sunat queue', function () {
+    Storage::fake('local');
+    Queue::fake();
+
+    $invoice = makePendingInvoice(Company::factory()->create(), ['next_retry_at' => now()->subMinute()]);
+
+    $this->artisan('invoices:rescue-pending')->assertSuccessful();
+    Queue::assertPushedOn('sunat', SendInvoiceToSunatJob::class);
+    expect($invoice->fresh()->next_retry_at->isFuture())->toBeTrue();
+
+    // A SUNAT outage keeps the document pending: the next runs must not stack duplicate jobs.
+    $this->travel(10)->minutes();
+    $this->artisan('invoices:rescue-pending')->assertSuccessful();
+    Queue::assertPushed(SendInvoiceToSunatJob::class, 1);
+
+    $this->travel(RescuePendingInvoicesCommand::GRACE_MINUTES)->minutes();
+    $this->artisan('invoices:rescue-pending')->assertSuccessful();
+    Queue::assertPushed(SendInvoiceToSunatJob::class, 2);
+});
+
+test('rescue is bounded per run and takes the oldest documents first', function () {
+    Storage::fake('local');
+    Queue::fake();
+    $company = Company::factory()->create();
+
+    $newest = makePendingInvoice($company, ['number' => 1, 'next_retry_at' => now()->subMinute()]);
+    $oldest = makePendingInvoice($company, ['number' => 2, 'next_retry_at' => now()->subHours(2)]);
+    $middle = makePendingInvoice($company, ['number' => 3, 'next_retry_at' => now()->subHour()]);
+
+    $this->artisan('invoices:rescue-pending', ['--limit' => 2])->assertSuccessful();
+
+    Queue::assertPushed(SendInvoiceToSunatJob::class, 2);
+    Queue::assertPushed(SendInvoiceToSunatJob::class, fn (SendInvoiceToSunatJob $job) => $job->invoiceId === $oldest->id);
+    Queue::assertPushed(SendInvoiceToSunatJob::class, fn (SendInvoiceToSunatJob $job) => $job->invoiceId === $middle->id);
+    Queue::assertNotPushed(SendInvoiceToSunatJob::class, fn (SendInvoiceToSunatJob $job) => $job->invoiceId === $newest->id);
+});
+
+test('issuing a document sends it through the dedicated sunat queue', function () {
+    expect((new SendInvoiceToSunatJob(1))->queue)->toBe(SendInvoiceToSunatJob::QUEUE)
+        ->and(SendInvoiceToSunatJob::QUEUE)->toBe('sunat');
 });

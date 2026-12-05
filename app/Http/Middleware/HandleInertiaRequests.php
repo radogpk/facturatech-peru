@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Subscription;
+use App\Support\SupportMode;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -52,6 +54,25 @@ class HandleInertiaRequests extends Middleware
                 return $company && ! $company->is_active
                     ? ['reason' => $company->suspended_reason]
                     : null;
+            },
+            // Only the merchant's admins see it: they are the ones who renew.
+            'subscriptionNotice' => function () use ($request) {
+                $user = $request->user();
+                if (! $user?->company || $user->role !== 'admin') {
+                    return null;
+                }
+                $state = Subscription::state($user->company);
+
+                return in_array($state['status'], ['due_soon', 'expired'], true) ? $state : null;
+            },
+            'support' => function () use ($request) {
+                $state = $request->attributes->get('support_admin') ? SupportMode::active($request) : null;
+
+                return $state ? [
+                    'company' => $request->user()?->company?->razon_social,
+                    'as' => $request->user()?->email,
+                    'minutes_left' => max(1, (int) ceil(($state['expires_at'] - now()->getTimestamp()) / 60)),
+                ] : null;
             },
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

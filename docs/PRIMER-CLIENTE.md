@@ -37,6 +37,7 @@ Sigue [`DEPLOY.md`](../DEPLOY.md): Supabase (base de datos y archivos) y Render 
 - [ ] SMTP configurado (`MAIL_*`). Sin él no llegan la invitación, las alertas de rechazo ni los comprobantes a los clientes del comercio.
 - [ ] Monitor externo cada 10 minutos a `https://tu-app/up/db` (cron-job.org o UptimeRobot, gratis). En el plan gratuito de Render es **obligatorio**: si el servidor se duerme, se detienen la cola de envío a SUNAT, los reintentos y los respaldos.
 - [ ] Tu usuario de plataforma: `php artisan users:platform-admin tu@correo.pe` (en la Shell de Render).
+- [ ] Entra y activa la **verificación en dos pasos** en **Mi cuenta** (Google Authenticator o Microsoft Authenticator). Es obligatoria para abrir `/platform`. Guarda los 8 códigos de respaldo fuera del celular. Si pierdes el celular y los códigos: `php artisan users:reset-2fa tu@correo.pe` en la Shell de Render.
 - [ ] Entra a `/platform` → **Estado del sistema**. Todo debe estar en verde, salvo "Respaldo diario", que se pone en verde después de las 03:15 del día siguiente (o al correr `php artisan backup:run`).
 - [ ] Desde la Shell también puedes correr `php artisan system:check`. Muestra lo mismo y termina con error si algo falla.
 
@@ -45,13 +46,14 @@ Sigue [`DEPLOY.md`](../DEPLOY.md): Supabase (base de datos y archivos) y Render 
 ## 3. Alta del comercio y prueba en beta
 
 1. En `/platform` → **Invitar un comercio nuevo**: nombre y correo del dueño. Mándale también el enlace por WhatsApp.
-2. Fija su **cuota mensual** en `/platform`. Para un cliente de S/ 200 al año, 300–500 comprobantes al mes es razonable. Si se pasa, el sistema le avisa y deja de emitir hasta el mes siguiente o hasta que la subas.
-3. El dueño entra y sigue los **primeros pasos** del dashboard:
+2. Registra su pago en `/platform` → **Pagos** (monto, periodo de 1 año, Yape/transferencia y la fecha en que pagó). Desde ahí ves hasta cuándo está al día; el sistema le avisa por correo 15 días, 3 días y el día del vencimiento, y a ti te manda la lista de comercios por cobrar.
+3. Fija su **cuota mensual** en `/platform`. Para un cliente de S/ 200 al año, 300–500 comprobantes al mes es razonable. Si se pasa, el sistema le avisa y deja de emitir hasta el mes siguiente o hasta que la subas.
+4. El dueño entra y sigue los **primeros pasos** del dashboard:
    1. Registrar la empresa: RUC, razón social, dirección y ubigeo. Deja el entorno en **beta**.
    2. Subir el certificado y el usuario SOL secundario.
    3. Emitir una boleta de prueba. En beta, SUNAT la acepta o la rechaza en segundos; revisa que el PDF, el ticket de 80 mm y el enlace público se vean bien.
    4. Si hay rechazo, el detalle de SUNAT aparece en el comprobante. Los rechazos más comunes en beta son el certificado sin registrar en SOL o el usuario secundario sin perfil.
-4. Si el comercio usará la app de delivery: en **Integraciones / API** crea un token y, si aplica, el webhook. Referencia: [`docs/API.md`](API.md).
+5. Si el comercio usará la app de delivery: en **Integraciones / API** crea un token y, si aplica, el webhook. Referencia: [`docs/API.md`](API.md).
 
 ## 4. Pasar a producción
 
@@ -75,6 +77,9 @@ Sigue [`DEPLOY.md`](../DEPLOY.md): Supabase (base de datos y archivos) y Render 
 - **Ventas al crédito**: en la factura se elige "Crédito", el número de cuotas y cada cuántos días; el sistema reparte el monto (total menos detracción) y SUNAT recibe cada cuota con su vencimiento.
 - **Facturas en dólares**: el tipo de cambio de SUNAT del día se carga solo (se puede corregir). La detracción se calcula en soles y los reportes suman todo en soles.
 - **Notas de crédito** totales o por ítem (devoluciones), en la misma moneda del comprobante original.
+- **Por cobrar**: todas las facturas al crédito con su saldo, las cuotas vencidas en rojo y lo que vence en 7 días. Se registra cada cobro (efectivo, transferencia, Yape...) y con un clic se manda el recordatorio por WhatsApp con el enlace a la factura. Las notas de crédito descuentan el saldo solas.
+- **Ficha de cada cliente** (toca su nombre en **Clientes**): lo que compró, lo que debe, sus comprobantes y los equipos que dejó en servicio técnico, con botón para emitirle un comprobante. Sus datos de contacto se corrigen ahí; el RUC/DNI queda fijo una vez que tiene comprobantes.
+- **Verificación en dos pasos** opcional para el dueño y sus cajeros, en **Mi cuenta**. Ahí también ve en qué dispositivos tiene la sesión abierta y puede cerrar las demás (por ejemplo, si pierde el celular). Cambiar la contraseña cierra las demás sesiones solo.
 
 Aún no emite guías de remisión: si traslada equipos, las emite desde SOL (Guía de Remisión Electrónica) mientras tanto.
 
@@ -87,7 +92,8 @@ Aún no emite guías de remisión: si traslada equipos, las emite desde SOL (Gu�
 | Respaldo de la base de datos | Automático, todos los días a las 03:15 (hora de Lima) | Se guarda cifrado en el almacenamiento S3, con 30 días de historial. Manual: `php artisan backup:run`. |
 | **Copia fuera de Supabase** | Una vez a la semana | Descarga el último archivo de `backups/` del bucket a tu PC o a otro almacenamiento. Si pierdes el proyecto de Supabase, pierdes también los respaldos que están dentro. |
 | Restaurar | Solo en una emergencia | Sobre una base vacía y migrada, con el mismo `APP_KEY`: `php artisan backup:restore --list` y luego `php artisan backup:restore backups/facturatech-AAAAMMDD-HHMMSS.json.gz.enc`. Los XML y CDR no van en el respaldo porque ya están en S3. |
-| Cobro anual | Al vencer | Si no paga: **Suspender** en `/platform`. No puede emitir comprobantes nuevos, pero conserva y puede consultar los ya emitidos. |
+| Dar soporte | Cuando el comercio te pregunte "¿por qué me sale esto?" | `/platform` → **Ver cuenta**: ves su cuenta tal como la ve su administrador, sin pedirle la contraseña. Es solo lectura, dura máximo 1 hora y queda anotado en su **Actividad**. Sal con **Salir del modo soporte**. |
+| Cobro anual | Te llega un correo con los comercios por vencer | Registra el pago en `/platform` → **Pagos**; si pagó antes de vencer, el nuevo año empieza al terminar el actual. Si no paga: **Suspender**. No puede emitir comprobantes nuevos, pero conserva y puede consultar los ya emitidos. |
 
 ---
 

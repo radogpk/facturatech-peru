@@ -6,7 +6,7 @@ Arquitectura recomendada para los primeros clientes. Para poner a facturar al pr
    - **PostgreSQL 17** gestionado (hasta 500 MB).
    - **Supabase Storage (S3 privado)** (hasta 1 GB) para guardar certificados `.pem`, XML firmados y CDR `.zip` sin perder datos cuando el contenedor se reinicie.
 2. **Aplicación web + Cola SUNAT + Scheduler + PDF:** **Render (Web Service Free con Docker)**
-   - Ejecuta `nginx + php-fpm + queue:work + schedule:work` en un solo contenedor Docker.
+   - Ejecuta `nginx + php-fpm + queue:work + schedule:work` en un solo contenedor Docker (`CONTAINER_ROLE=all`). Cuando crezcas, la misma imagen se separa en servicios web y worker: ver [`docs/ESCALAR.md`](docs/ESCALAR.md).
    - Incluye HTTPS automático (`https://tu-app.onrender.com`) compatible con PWA móvil/tablet/PC.
 
 ---
@@ -42,7 +42,7 @@ Arquitectura recomendada para los primeros clientes. Para poner a facturar al pr
    - Las variables `DB_*` y `AWS_*` del Paso 1.
    - `FILESYSTEM_DISK=s3` y `CPE_STORAGE_DISK=s3`.
    - Opcional consulta RUC/DNI externa: `PERU_API_BASE_URL` y `PERU_API_TOKEN`.
-4. Al desplegar, el contenedor ejecuta automáticamente `migrate --force`, compila cachés de Laravel y arranca la web PWA, `queue:work` y `schedule:work`.
+4. Al desplegar, el contenedor ejecuta automáticamente `migrate --force`, compila cachés de Laravel y arranca la web PWA, `queue:work` (colas `sunat` y `default`) y `schedule:work`.
 
 ---
 

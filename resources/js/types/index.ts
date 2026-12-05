@@ -32,6 +32,9 @@ export interface SharedData {
     auth: Auth;
     canRegister?: boolean;
     companySuspension?: { reason: string | null } | null;
+    subscriptionNotice?: SubscriptionState | null;
+    /** Set while the platform admin views a merchant's account in support mode. */
+    support?: { company: string | null; as: string | null; minutes_left: number } | null;
     flash?: FlashMessages;
     [key: string]: unknown;
 }
@@ -205,4 +208,40 @@ export interface CompanySettings {
     has_cdt: boolean;
     cdt_expires_at?: string | null;
     series: SeriesItem[];
+}
+
+/** A Laravel length-aware paginator as Inertia serializes it. */
+export interface Paginated<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    prev_page_url: string | null;
+    next_page_url: string | null;
+}
+
+/** The merchant's paid period with the platform. */
+export interface SubscriptionState {
+    status: 'none' | 'active' | 'due_soon' | 'expired';
+    paid_until: string | null;
+    days_left: number | null;
+}
+
+/** What the customer still owes on a credit factura (installments minus credit notes minus payments). */
+export interface ReceivableState {
+    currency: string;
+    due_total: number;
+    credited: number;
+    paid: number;
+    outstanding: number;
+    overdue: number;
+    status: 'paid' | 'overdue' | 'pending';
+    next_due_date: string | null;
+    next_due_amount: number;
+    days_to_next_due: number | null;
+    installments: { number: number; due_date: string; amount: number; pending: number; status: 'paid' | 'partial' | 'pending' | 'overdue' }[];
+    payments: { id: number; amount: number; paid_at: string; method: string; reference: string | null }[];
 }

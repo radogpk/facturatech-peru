@@ -14,7 +14,7 @@ class ActivityController extends Controller
     /** Filter key => action prefixes. */
     public const FILTERS = [
         'documents' => ['invoice.', 'credit_note.'],
-        'security' => ['auth.', 'company.', 'member.'],
+        'security' => ['auth.', 'company.', 'member.', 'support.'],
         'integrations' => ['api_token.', 'webhook.'],
     ];
 

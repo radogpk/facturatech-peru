@@ -1,9 +1,10 @@
 import { FormErrors } from '@/components/FormErrors';
 import { PaymentTermsSummary } from '@/components/PaymentTermsSummary';
+import { ReceivablePanel, reminderWhatsappHref } from '@/components/ReceivablePanel';
 import { SunatStatusBadge } from '@/components/SunatStatusBadge';
 import AppLayout from '@/layouts/AppLayout';
 import { formatMoney, formatPen } from '@/lib/tax';
-import { Invoice } from '@/types';
+import { Invoice, ReceivableState } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { FormEvent, useEffect, useState } from 'react';
 
@@ -19,7 +20,13 @@ type CreditableLine = { id: number; description: string; unit_code: string; quan
 
 type CreditBalance = { can_issue_full: boolean; can_issue_partial: boolean; lines: CreditableLine[] };
 
-type Props = { invoice: Invoice; creditNotes?: CreditNoteRef[]; creditBalance?: CreditBalance | null };
+type Props = {
+    invoice: Invoice;
+    creditNotes?: CreditNoteRef[];
+    creditBalance?: CreditBalance | null;
+    receivable?: ReceivableState | null;
+    paymentMethods?: Record<string, string>;
+};
 
 const REASON_DESC: Record<string, string> = {
     '01': 'ANULACION DE LA OPERACION',
@@ -29,7 +36,7 @@ const REASON_DESC: Record<string, string> = {
     '07': 'DEVOLUCION POR ITEM',
 };
 
-export default function InvoicesShow({ invoice, creditNotes = [], creditBalance = null }: Props) {
+export default function InvoicesShow({ invoice, creditNotes = [], creditBalance = null, receivable = null, paymentMethods = {} }: Props) {
     const money = (amount: number | string | null | undefined) => formatMoney(amount, invoice.currency);
     const [phone, setPhone] = useState(invoice.customer?.phone ?? '');
     const [showCreditNoteForm, setShowCreditNoteForm] = useState(false);
@@ -217,7 +224,16 @@ export default function InvoicesShow({ invoice, creditNotes = [], creditBalance 
 
                 <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
                     <div className="mb-3 text-sm">
-                        <div className="font-semibold text-slate-900">Cliente: {invoice.customer?.name}</div>
+                        <div className="font-semibold text-slate-900">
+                            Cliente:{' '}
+                            {invoice.customer ? (
+                                <Link href={`/customers/${invoice.customer.id}`} className="hover:underline">
+                                    {invoice.customer.name}
+                                </Link>
+                            ) : (
+                                '—'
+                            )}
+                        </div>
                         <div className="text-xs text-slate-600">
                             Doc: {invoice.customer?.doc_number} · {invoice.customer?.address ?? 'Sin dirección'}
                         </div>
@@ -295,6 +311,40 @@ export default function InvoicesShow({ invoice, creditNotes = [], creditBalance 
                                 </li>
                             ))}
                         </ul>
+                    </div>
+                )}
+
+                {receivable && (
+                    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-sm font-semibold text-slate-900">
+                                Cobranza{' '}
+                                {receivable.status === 'paid' ? (
+                                    <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Pagada</span>
+                                ) : receivable.status === 'overdue' ? (
+                                    <span className="ml-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
+                                        Con cuotas vencidas
+                                    </span>
+                                ) : null}
+                            </h2>
+                            {receivable.status !== 'paid' && (
+                                <a
+                                    href={reminderWhatsappHref({
+                                        phone,
+                                        customerName: invoice.customer?.name,
+                                        document: `${invoice.series}-${String(invoice.number).padStart(6, '0')}`,
+                                        state: receivable,
+                                        publicToken: invoice.public_token,
+                                    })}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="rounded-md border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                                >
+                                    Recordar pago por WhatsApp
+                                </a>
+                            )}
+                        </div>
+                        <ReceivablePanel invoiceId={invoice.id} state={receivable} methods={paymentMethods} />
                     </div>
                 )}
 

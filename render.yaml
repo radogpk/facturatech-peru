@@ -1,3 +1,5 @@
+# Etapa 1 (primeros clientes): un solo servicio gratuito con web + cola + programador (CONTAINER_ROLE=all).
+# Para crecer, ver docs/ESCALAR.md: la misma imagen se separa en servicios web y worker solo cambiando CONTAINER_ROLE.
 services:
   - type: web
     name: facturatech-peru
@@ -6,6 +8,10 @@ services:
     healthCheckPath: /up
     autoDeploy: true
     envVars:
+      - key: CONTAINER_ROLE
+        value: all
+      - key: QUEUE_WORKERS
+        value: "1"
       - key: APP_NAME
         value: FacturaTech Perú
       - key: APP_ENV

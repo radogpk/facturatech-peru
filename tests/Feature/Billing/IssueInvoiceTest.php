@@ -214,7 +214,7 @@ test('credit note can be emitted for accepted boleta using BC01 series and enfor
 
     $this->actingAs($userA)->get('/invoices')
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('Invoices/Index', false)->has('invoices', 2));
+        ->assertInertia(fn (Assert $page) => $page->component('Invoices/Index', false)->has('invoices.data', 2));
 
     $this->actingAs($userA)->get("/invoices/{$creditNote->id}")
         ->assertOk()

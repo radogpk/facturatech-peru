@@ -2,6 +2,7 @@
 
 namespace App\Modules\BillingCore\Services;
 
+use App\Console\Commands\RescuePendingInvoicesCommand;
 use App\Jobs\SendInvoiceToSunatJob;
 use App\Models\AuditLog;
 use App\Models\Company;
@@ -423,7 +424,7 @@ class IssueInvoiceAction
                 'qr_payload' => $buildResult->qrPayload,
                 'xml_path' => $xmlPath,
                 'sunat_status' => 'pending_send',
-                'next_retry_at' => $now,
+                'next_retry_at' => $now->copy()->addMinutes(RescuePendingInvoicesCommand::GRACE_MINUTES), // the job is dispatched right away
                 'public_token' => Str::random(48),
             ]);
 

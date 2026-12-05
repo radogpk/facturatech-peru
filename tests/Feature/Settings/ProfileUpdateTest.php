@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Settings;
 
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -63,7 +64,7 @@ class ProfileUpdateTest extends TestCase
 
     public function test_user_can_delete_their_account()
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['role' => 'cashier']);
 
         $response = $this
             ->actingAs($user)
@@ -95,5 +96,35 @@ class ProfileUpdateTest extends TestCase
             ->assertRedirect('/settings/profile');
 
         $this->assertNotNull($user->fresh());
+    }
+
+    public function test_the_platform_admin_cannot_delete_their_own_account()
+    {
+        $admin = User::factory()->create(['is_platform_admin' => true]);
+
+        $this->actingAs($admin)->from('/settings/profile')
+            ->delete('/settings/profile', ['password' => 'password'])
+            ->assertSessionHasErrors('password');
+
+        $this->assertNotNull($admin->fresh());
+        $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_the_only_company_admin_cannot_delete_their_account_but_can_once_another_admin_exists()
+    {
+        $company = Company::factory()->create();
+        $owner = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
+        User::factory()->create(['company_id' => $company->id, 'role' => 'cashier']);
+
+        $this->actingAs($owner)->from('/settings/profile')
+            ->delete('/settings/profile', ['password' => 'password'])
+            ->assertSessionHasErrors('password');
+        $this->assertNotNull($owner->fresh());
+
+        User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
+
+        $this->actingAs($owner)->delete('/settings/profile', ['password' => 'password'])->assertRedirect('/');
+        $this->assertNull($owner->fresh());
+        $this->assertDatabaseHas('audit_logs', ['company_id' => $company->id, 'action' => 'member.removed']);
     }
 }

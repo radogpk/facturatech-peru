@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Support\ActiveSessions;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,7 +39,10 @@ class PasswordController extends Controller
         $request->user()->update([
             'password' => Hash::make($validated['password']),
         ]);
+        // Whoever knew the old password is signed out of every other device.
+        $closed = ActiveSessions::closeOthers($request->user(), $request->session()->getId());
+        AuditLog::record('auth.password_changed', 'Cambió su contraseña', $request->user(), ['sessions_closed' => $closed], $request->user()->company_id);
 
-        return back();
+        return back()->with('success', $closed > 0 ? 'Contraseña actualizada. Cerramos tu sesión en los demás dispositivos.' : 'Contraseña actualizada.');
     }
 }

@@ -64,11 +64,11 @@ COPY --from=composer_deps /app/vendor ./vendor
 COPY --from=frontend /app/public/build ./public/build
 
 RUN rm -f /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf \
-    && mkdir -p /etc/nginx/templates /etc/supervisor/conf.d \
+    && mkdir -p /etc/nginx/templates /etc/supervisor/conf.d /etc/supervisor/roles \
     && cp docker/nginx.conf.template /etc/nginx/templates/default.conf.template \
-    && cp docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf \
+    && cp docker/supervisor/*.conf /etc/supervisor/roles/ \
     && cp docker/entrypoint.sh /usr/local/bin/entrypoint.sh \
-    && sed -i 's/\r$//' /usr/local/bin/entrypoint.sh /etc/supervisor/conf.d/supervisord.conf /etc/nginx/templates/default.conf.template \
+    && sed -i 's/\r$//' /usr/local/bin/entrypoint.sh /etc/supervisor/roles/*.conf /etc/nginx/templates/default.conf.template \
     && chmod +x /usr/local/bin/entrypoint.sh \
     && php artisan package:discover --ansi \
     && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache

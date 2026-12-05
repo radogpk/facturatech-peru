@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\DatabaseBackup;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -108,4 +109,72 @@ test('backup command reports the file and is scheduled daily', function () {
 
     $commands = collect(app(Schedule::class)->events())->map(fn ($event) => (string) $event->command);
     expect($commands->contains(fn (string $command) => str_contains($command, 'backup:run')))->toBeTrue();
+});
+
+function wipeBusinessTables(): void
+{
+    DB::statement('TRUNCATE '.collect(DatabaseBackup::tablesInDependencyOrder())->map(fn ($t) => "\"{$t}\"")->implode(', ').' RESTART IDENTITY CASCADE');
+}
+
+test('a large table is written and restored in blocks', function () {
+    Storage::fake('local');
+    [$company] = seedBusinessData();
+    $rows = DatabaseBackup::ROWS_PER_BLOCK * 2 + 37;
+    DB::table('customers')->insert(collect(range(1, $rows))->map(fn ($i) => [
+        'company_id' => $company->id, 'doc_type' => '1', 'doc_number' => str_pad((string) $i, 8, '0', STR_PAD_LEFT), 'name' => "CLIENTE {$i}",
+        'created_at' => now(), 'updated_at' => now(),
+    ])->all());
+    $before = businessRowCounts();
+
+    $backup = DatabaseBackup::create();
+    $lines = array_filter(explode("\n", Storage::disk('local')->get($backup['path'])));
+
+    // Magic + header + 3 customer blocks + the other tables + end: no single line holds the whole database.
+    expect(count($lines))->toBeGreaterThan(5)
+        ->and($backup['tables']['customers'])->toBe($rows + 1);
+
+    wipeBusinessTables();
+    DatabaseBackup::restore($backup['path']);
+
+    expect(businessRowCounts())->toBe($before);
+});
+
+test('backups in the previous single-block format still restore', function () {
+    Storage::fake('local');
+    [, , $boleta] = seedBusinessData();
+    $before = businessRowCounts();
+
+    // Format 1 exactly as it was written: one encrypted, base64'd gzip of a header and JSON lines.
+    $lines = [];
+    foreach (DatabaseBackup::tablesInDependencyOrder() as $table) {
+        foreach (DB::table($table)->get() as $row) {
+            $lines[] = json_encode(['t' => $table, 'r' => (array) $row], JSON_UNESCAPED_UNICODE);
+        }
+    }
+    $header = json_encode(['format' => 1, 'created_at' => now()->toIso8601String(), 'tables' => $before]);
+    Storage::disk('local')->put('backups/facturatech-20261201-031500.json.gz.enc', Crypt::encryptString(base64_encode(gzencode($header."\n".implode("\n", $lines)))));
+
+    wipeBusinessTables();
+    $result = DatabaseBackup::restore('backups/facturatech-20261201-031500.json.gz.enc');
+
+    expect(businessRowCounts())->toBe($before)
+        ->and($result['rows'])->toBe(array_sum($before))
+        ->and(Invoice::withoutGlobalScopes()->find($boleta->id)->series)->toBe('B001');
+});
+
+test('a truncated or foreign backup restores nothing', function () {
+    Storage::fake('local');
+    seedBusinessData();
+    $backup = DatabaseBackup::create();
+    $disk = Storage::disk('local');
+
+    $lines = array_values(array_filter(explode("\n", $disk->get($backup['path']))));
+    $disk->put('backups/facturatech-20261201-000000.json.gz.enc', implode("\n", array_slice($lines, 0, -1))."\n");
+    $disk->put('backups/facturatech-20261201-000001.json.gz.enc', $lines[0]."\n".Str::random(200)."\n");
+
+    wipeBusinessTables();
+
+    expect(fn () => DatabaseBackup::restore('backups/facturatech-20261201-000000.json.gz.enc'))->toThrow(RuntimeException::class, 'incompleto')
+        ->and(fn () => DatabaseBackup::restore('backups/facturatech-20261201-000001.json.gz.enc'))->toThrow(RuntimeException::class, 'APP_KEY')
+        ->and(Company::count())->toBe(0);
 });

@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\Billing\CreditNoteController;
 use App\Http\Controllers\Billing\InvoiceController;
+use App\Http\Controllers\Billing\ReceivableController;
 use App\Http\Controllers\Catalog\CustomerController;
 use App\Http\Controllers\Catalog\ItemController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Platform\PlatformController;
+use App\Http\Controllers\Platform\SupportModeController;
 use App\Http\Controllers\PublicDocumentController;
 use App\Http\Controllers\Reports\SalesReportController;
 use App\Http\Controllers\ServiceDesk\QuotationController;
@@ -47,6 +49,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::get('/customers/lookup', [CustomerController::class, 'lookup'])->name('customers.lookup');
         Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
+        Route::get('/customers/{customer}', [CustomerController::class, 'show'])->whereNumber('customer')->name('customers.show');
+        Route::patch('/customers/{customer}', [CustomerController::class, 'update'])->whereNumber('customer')->name('customers.update');
 
         Route::get('/items', [ItemController::class, 'index'])->name('items.index');
         Route::post('/items', [ItemController::class, 'store'])->name('items.store');
@@ -84,15 +88,23 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/invoices/create', [InvoiceController::class, 'create'])->name('invoices.create');
         Route::post('/invoices', [InvoiceController::class, 'store'])->middleware('company.active')->name('invoices.store');
         Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
+        Route::get('/receivables', [ReceivableController::class, 'index'])->name('receivables.index');
+        Route::post('/invoices/{invoice}/payments', [ReceivableController::class, 'store'])->name('invoices.payments.store');
+        Route::delete('/invoices/{invoice}/payments/{paymentId}', [ReceivableController::class, 'destroy'])->whereNumber('paymentId')->name('invoices.payments.destroy');
         Route::post('/invoices/{invoice}/retry', [InvoiceController::class, 'retry'])->name('invoices.retry');
         Route::post('/invoices/{invoice}/credit-notes', [CreditNoteController::class, 'store'])->middleware('company.active')->name('invoices.credit-notes.store');
     });
+
+    Route::post('/support/stop', [SupportModeController::class, 'stop'])->name('support.stop');
 
     Route::middleware(['platform.admin'])->prefix('platform')->group(function () {
         Route::get('/', [PlatformController::class, 'index'])->name('platform.index');
         Route::post('/companies/{id}/suspend', [PlatformController::class, 'suspend'])->whereNumber('id')->name('platform.companies.suspend');
         Route::post('/companies/{id}/reactivate', [PlatformController::class, 'reactivate'])->whereNumber('id')->name('platform.companies.reactivate');
         Route::post('/companies/{id}/quota', [PlatformController::class, 'updateQuota'])->whereNumber('id')->name('platform.companies.quota');
+        Route::post('/companies/{id}/payments', [PlatformController::class, 'recordPayment'])->whereNumber('id')->name('platform.companies.payments.store');
+        Route::delete('/companies/{id}/payments/{paymentId}', [PlatformController::class, 'deletePayment'])->whereNumber(['id', 'paymentId'])->name('platform.companies.payments.destroy');
+        Route::post('/companies/{id}/support', [SupportModeController::class, 'start'])->whereNumber('id')->name('platform.companies.support');
         Route::post('/invitations', [PlatformController::class, 'inviteOwner'])->name('platform.invitations.store');
         Route::post('/invitations/{id}/resend', [PlatformController::class, 'resendInvite'])->whereNumber('id')->name('platform.invitations.resend');
         Route::delete('/invitations/{id}', [PlatformController::class, 'cancelInvite'])->whereNumber('id')->name('platform.invitations.destroy');

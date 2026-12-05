@@ -1,6 +1,8 @@
 import { SharedData } from '@/types';
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { PropsWithChildren } from 'react';
+
+const formatDate = (value: string | null) => (value ? new Date(`${value}T12:00:00`).toLocaleDateString('es-PE', { dateStyle: 'long' }) : '');
 
 export default function AppLayout({ children }: PropsWithChildren) {
     const { url, props } = usePage<SharedData>();
@@ -29,6 +31,9 @@ export default function AppLayout({ children }: PropsWithChildren) {
                     </Link>
                     <Link href="/invoices" className={navLinkClass('/invoices', true)}>
                         Comprobantes
+                    </Link>
+                    <Link href="/receivables" className={navLinkClass('/receivables')}>
+                        Por cobrar
                     </Link>
                     <Link href="/quotations" className={navLinkClass('/quotations')}>
                         Cotizaciones
@@ -68,7 +73,10 @@ export default function AppLayout({ children }: PropsWithChildren) {
                     )}
                 </div>
 
-                <div className="border-t border-slate-200 pt-3">
+                <div className="flex flex-col gap-1.5 border-t border-slate-200 pt-3">
+                    <Link href="/settings/security" className={navLinkClass('/settings/security')}>
+                        Mi cuenta
+                    </Link>
                     <Link
                         href="/logout"
                         method="post"
@@ -94,6 +102,9 @@ export default function AppLayout({ children }: PropsWithChildren) {
                         <Link href="/settings/company" className="text-slate-600 hover:text-slate-900">
                             Empresa
                         </Link>
+                        <Link href="/settings/security" className="text-slate-600 hover:text-slate-900">
+                            Cuenta
+                        </Link>
                         <Link href="/logout" method="post" as="button" className="text-slate-500 hover:text-slate-900">
                             Salir
                         </Link>
@@ -101,12 +112,45 @@ export default function AppLayout({ children }: PropsWithChildren) {
                 </header>
 
                 <main className="flex-1 p-4 md:p-6">
+                    {props.support && (
+                        <div className="sticky top-0 z-30 mb-4 flex flex-col gap-2 rounded-lg border border-violet-300 bg-violet-50 px-4 py-3 text-sm text-violet-900 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+                            <span>
+                                <span className="font-semibold">Modo soporte.</span> Ves la cuenta de {props.support.company} como {props.support.as}.
+                                Solo lectura · termina en {props.support.minutes_left} min.
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => router.post('/support/stop')}
+                                className="shrink-0 rounded-md bg-violet-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-800"
+                            >
+                                Salir del modo soporte
+                            </button>
+                        </div>
+                    )}
                     {props.companySuspension && (
                         <div className="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
                             <span className="font-semibold">Empresa suspendida.</span> No puedes emitir nuevos comprobantes; los ya emitidos se siguen
                             enviando a SUNAT.
                             {props.companySuspension.reason && <> Motivo: {props.companySuspension.reason}.</>} Contacta a tu proveedor para
                             reactivarla.
+                        </div>
+                    )}
+                    {props.subscriptionNotice && props.subscriptionNotice.days_left !== null && (
+                        <div
+                            className={`mb-4 rounded-lg border px-4 py-3 text-sm ${
+                                props.subscriptionNotice.status === 'expired'
+                                    ? 'border-red-300 bg-red-50 text-red-900'
+                                    : 'border-amber-300 bg-amber-50 text-amber-900'
+                            }`}
+                        >
+                            <span className="font-semibold">
+                                {props.subscriptionNotice.status === 'expired'
+                                    ? `Tu plan venció el ${formatDate(props.subscriptionNotice.paid_until)}.`
+                                    : props.subscriptionNotice.days_left === 0
+                                      ? 'Tu plan vence hoy.'
+                                      : `Tu plan vence en ${props.subscriptionNotice.days_left} ${props.subscriptionNotice.days_left === 1 ? 'día' : 'días'} (${formatDate(props.subscriptionNotice.paid_until)}).`}
+                            </span>{' '}
+                            Renuévalo con tu proveedor para seguir emitiendo sin interrupciones.
                         </div>
                     )}
                     {flash?.success && (
@@ -130,6 +174,9 @@ export default function AppLayout({ children }: PropsWithChildren) {
                 </Link>
                 <Link href="/service-orders" className="text-xs font-semibold text-slate-700">
                     Orden Tech
+                </Link>
+                <Link href="/receivables" className="text-xs font-semibold text-slate-700">
+                    Cobrar
                 </Link>
                 <Link href="/dashboard" className="text-xs text-slate-500">
                     Inicio

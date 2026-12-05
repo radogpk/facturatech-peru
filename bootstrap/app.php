@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ApplySupportMode;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\EnsureCompanyConfigured;
 use App\Http\Middleware\EnsureCompanyIsActive;
@@ -46,6 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->web(append: [
+            ApplySupportMode::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);

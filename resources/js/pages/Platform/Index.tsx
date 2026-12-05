@@ -3,8 +3,9 @@ import { InviteLinkCard } from '@/components/InviteLinkCard';
 import { SunatStatusBadge } from '@/components/SunatStatusBadge';
 import AppLayout from '@/layouts/AppLayout';
 import { formatPen } from '@/lib/tax';
+import { SubscriptionState } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { FormEvent } from 'react';
+import { FormEvent, useState } from 'react';
 
 type CompanyRow = {
     id: number;
@@ -25,6 +26,21 @@ type CompanyRow = {
     pending_count: number;
     problem_count: number;
     last_issued_at: string | null;
+    subscription: SubscriptionState & {
+        plan_price: number | null;
+        billing_months: number | null;
+        payments: Payment[];
+    };
+};
+
+type Payment = {
+    id: number;
+    amount: number;
+    paid_at: string;
+    period_from: string;
+    period_to: string;
+    method: string;
+    reference: string | null;
 };
 
 type AttentionRow = {
@@ -56,10 +72,160 @@ type Props = {
     pendingOwners: PendingOwner[];
     health: HealthCheck[];
     inviteLink?: { email: string; url: string } | null;
-    totals: { companies: number; active: number; ready: number; month_count: number; month_total: number };
+    totals: {
+        companies: number;
+        active: number;
+        ready: number;
+        month_count: number;
+        month_total: number;
+        due_soon: number;
+        expired: number;
+        year_revenue: number;
+    };
+    paymentMethods: Record<string, string>;
+    monthOptions: number[];
 };
 
 const formatDateTime = (value: string | null) => (value ? new Date(value).toLocaleString('es-PE') : '—');
+
+const formatDay = (value: string | null) => (value ? new Date(`${value}T12:00:00`).toLocaleDateString('es-PE') : '—');
+
+const todayIso = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
+function SubscriptionBadge({ subscription }: { subscription: CompanyRow['subscription'] }) {
+    if (subscription.status === 'none') {
+        return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Sin pagos registrados</span>;
+    }
+    const style = {
+        active: 'bg-emerald-50 text-emerald-700',
+        due_soon: 'bg-amber-100 text-amber-800',
+        expired: 'bg-red-100 text-red-800',
+    }[subscription.status];
+    const days = subscription.days_left ?? 0;
+    const text =
+        subscription.status === 'expired'
+            ? `Venció hace ${Math.abs(days)} ${Math.abs(days) === 1 ? 'día' : 'días'}`
+            : subscription.status === 'due_soon'
+              ? days === 0
+                  ? 'Vence hoy'
+                  : `Vence en ${days} ${days === 1 ? 'día' : 'días'}`
+              : `Al día hasta ${formatDay(subscription.paid_until)}`;
+
+    return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>{text}</span>;
+}
+
+function PaymentsPanel({ company, methods, monthOptions }: { company: CompanyRow; methods: Record<string, string>; monthOptions: number[] }) {
+    const form = useForm({
+        amount: company.subscription.plan_price !== null ? String(company.subscription.plan_price) : '',
+        months: String(company.subscription.billing_months ?? 12),
+        method: 'yape',
+        reference: '',
+        paid_at: todayIso(),
+    });
+    const field = 'w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm';
+
+    const submit = (e: FormEvent) => {
+        e.preventDefault();
+        form.post(`/platform/companies/${company.id}/payments`, { preserveScroll: true, onSuccess: () => form.reset('reference') });
+    };
+
+    const remove = (payment: Payment) => {
+        if (window.confirm(`¿Anular el pago de ${formatPen(payment.amount)} del ${formatDay(payment.paid_at)}? El periodo pagado se recalcula.`)) {
+            router.delete(`/platform/companies/${company.id}/payments/${payment.id}`, { preserveScroll: true });
+        }
+    };
+
+    return (
+        <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <form onSubmit={submit} className="grid gap-2 sm:grid-cols-6 sm:items-end">
+                <label className="text-xs font-medium text-slate-700">
+                    Monto (S/)
+                    <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={form.data.amount}
+                        onChange={(e) => form.setData('amount', e.target.value)}
+                        className={field}
+                        required
+                    />
+                </label>
+                <label className="text-xs font-medium text-slate-700">
+                    Periodo
+                    <select value={form.data.months} onChange={(e) => form.setData('months', e.target.value)} className={field}>
+                        {monthOptions.map((months) => (
+                            <option key={months} value={months}>
+                                {months === 12 ? '1 año' : months === 24 ? '2 años' : `${months} ${months === 1 ? 'mes' : 'meses'}`}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="text-xs font-medium text-slate-700">
+                    Medio
+                    <select value={form.data.method} onChange={(e) => form.setData('method', e.target.value)} className={field}>
+                        {Object.entries(methods).map(([key, label]) => (
+                            <option key={key} value={key}>
+                                {label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="text-xs font-medium text-slate-700">
+                    Fecha de pago
+                    <input
+                        type="date"
+                        max={todayIso()}
+                        value={form.data.paid_at}
+                        onChange={(e) => form.setData('paid_at', e.target.value)}
+                        className={field}
+                        required
+                    />
+                </label>
+                <label className="text-xs font-medium text-slate-700">
+                    N.º operación
+                    <input
+                        type="text"
+                        maxLength={100}
+                        value={form.data.reference}
+                        onChange={(e) => form.setData('reference', e.target.value)}
+                        className={field}
+                        placeholder="Opcional"
+                    />
+                </label>
+                <button
+                    type="submit"
+                    disabled={form.processing}
+                    className="rounded-md bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                >
+                    Registrar pago
+                </button>
+            </form>
+            <FormErrors errors={form.errors} />
+            <p className="text-xs text-slate-500">
+                Si paga antes de vencer, el nuevo periodo empieza al terminar el actual; si ya venció, empieza en la fecha de pago.
+            </p>
+            {company.subscription.payments.length > 0 && (
+                <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white text-xs">
+                    {company.subscription.payments.map((payment) => (
+                        <li key={payment.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                            <span className="text-slate-700">
+                                <strong className="text-slate-900">{formatPen(payment.amount)}</strong> · {payment.method} · pagado el{' '}
+                                {formatDay(payment.paid_at)} · cubre {formatDay(payment.period_from)} a {formatDay(payment.period_to)}
+                                {payment.reference && <> · op. {payment.reference}</>}
+                            </span>
+                            <button type="button" onClick={() => remove(payment)} className="font-medium text-red-700 hover:underline">
+                                Anular
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+}
 
 function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
     return (
@@ -71,7 +237,8 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
     );
 }
 
-export default function PlatformIndex({ companies, attention, pendingOwners, inviteLink, health, totals }: Props) {
+export default function PlatformIndex({ companies, attention, pendingOwners, inviteLink, health, totals, paymentMethods, monthOptions }: Props) {
+    const [paymentsFor, setPaymentsFor] = useState<number | null>(null);
     const failing = health.filter((check) => check.status !== 'ok').length;
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const inviteForm = useForm({ name: '', email: '' });
@@ -149,11 +316,16 @@ export default function PlatformIndex({ companies, attention, pendingOwners, inv
                     </ul>
                 </section>
 
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                     <Stat label="Comercios" value={totals.companies} hint={`${totals.active} activos`} />
                     <Stat label="Listos para emitir" value={totals.ready} hint="Con certificado y usuario SOL" />
                     <Stat label="Comprobantes del mes" value={totals.month_count} />
                     <Stat label="Ventas del mes" value={formatPen(totals.month_total)} hint="Facturas y boletas" />
+                    <Stat
+                        label="Tus cobros (12 meses)"
+                        value={formatPen(totals.year_revenue)}
+                        hint={`${totals.due_soon} por vencer · ${totals.expired} vencidos`}
+                    />
                 </div>
 
                 <section className="rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -326,11 +498,39 @@ export default function PlatformIndex({ companies, attention, pendingOwners, inv
                                                 ? `${company.month_billable} de ${company.monthly_quota} facturas/boletas este mes`
                                                 : `sin límite (${company.month_billable} facturas/boletas este mes)`}
                                         </div>
+                                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                                            Suscripción: <SubscriptionBadge subscription={company.subscription} />
+                                            {company.subscription.plan_price !== null && (
+                                                <span>
+                                                    {formatPen(company.subscription.plan_price)} por {company.subscription.billing_months}{' '}
+                                                    {company.subscription.billing_months === 1 ? 'mes' : 'meses'}
+                                                </span>
+                                            )}
+                                        </div>
+                                        {paymentsFor === company.id && (
+                                            <PaymentsPanel company={company} methods={paymentMethods} monthOptions={monthOptions} />
+                                        )}
                                         {!company.is_active && company.suspended_reason && (
                                             <div className="text-xs text-red-700">Motivo: {company.suspended_reason}</div>
                                         )}
                                     </div>
-                                    <div className="flex shrink-0 gap-2 self-start lg:self-auto">
+                                    <div className="flex shrink-0 flex-wrap gap-2 self-start lg:self-auto">
+                                        <button
+                                            type="button"
+                                            onClick={() => router.post(`/platform/companies/${company.id}/support`)}
+                                            title="Ver su cuenta tal como la ve el comercio, sin poder cambiar nada"
+                                            className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                        >
+                                            Ver cuenta
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setPaymentsFor(paymentsFor === company.id ? null : company.id)}
+                                            aria-expanded={paymentsFor === company.id}
+                                            className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                        >
+                                            Pagos
+                                        </button>
                                         <button
                                             type="button"
                                             onClick={() => changeQuota(company)}

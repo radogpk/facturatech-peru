@@ -18,9 +18,18 @@ class SendInvoiceToSunatJob implements ShouldQueue
 {
     use Queueable;
 
+    /**
+     * SUNAT sends have their own queue, processed before "default" (emails and webhooks): a backlog of
+     * notifications never delays a document's legal deadline. Workers run "--queue=sunat,default".
+     */
+    public const QUEUE = 'sunat';
+
     private const BACKOFF_MINUTES = [1, 5, 15, 60, 180, 360];
 
-    public function __construct(public int $invoiceId) {}
+    public function __construct(public int $invoiceId)
+    {
+        $this->onQueue(self::QUEUE);
+    }
 
     public function handle(SunatGatewayInterface $gateway): void
     {

@@ -27,6 +27,9 @@ class Company extends Model
             'is_active' => 'boolean',
             'suspended_at' => 'datetime',
             'monthly_quota' => 'integer',
+            'paid_until' => 'date',
+            'plan_price' => 'decimal:2',
+            'billing_months' => 'integer',
         ];
     }
 
@@ -50,6 +53,11 @@ class Company extends Model
     public function quotaReached(): bool
     {
         return $this->monthly_quota !== null && $this->monthlyUsage() >= $this->monthly_quota;
+    }
+
+    public function subscriptionPayments(): HasMany
+    {
+        return $this->hasMany(SubscriptionPayment::class);
     }
 
     /** Company admins who receive operational alerts by email. */

@@ -39,6 +39,8 @@ const TONE: Record<string, string> = {
     'member.removed': 'bg-red-500',
     'api_token.revoked': 'bg-amber-500',
     'company.updated': 'bg-amber-500',
+    'support.started': 'bg-violet-500',
+    'auth.sessions_closed': 'bg-amber-500',
 };
 
 const formatDateTime = (value: string | null) => (value ? new Date(value).toLocaleString('es-PE', { dateStyle: 'medium', timeStyle: 'short' }) : '—');

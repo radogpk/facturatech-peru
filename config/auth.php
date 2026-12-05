@@ -126,4 +126,7 @@ return [
 
     'registration_enabled' => (bool) env('REGISTRATION_ENABLED', false),
 
+    // The platform panel can suspend every company: its admins must use two-step verification.
+    'platform_requires_two_factor' => (bool) env('PLATFORM_REQUIRE_2FA', true),
+
 ];

@@ -156,8 +156,8 @@ test('authenticated operational and catalog pages render expected Inertia compon
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Invoices/Index')
-            ->has('invoices', 1)
-            ->where('invoices.0.issue_date', now()->toDateString())
+            ->has('invoices.data', 1)
+            ->where('invoices.data.0.issue_date', now()->toDateString())
         );
 
     $this->actingAs($user)
@@ -223,7 +223,7 @@ test('authenticated operational and catalog pages render expected Inertia compon
     $this->actingAs($user)
         ->get('/customers')
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('Customers/Index')->has('customers', 1));
+        ->assertInertia(fn (Assert $page) => $page->component('Customers/Index')->has('customers.data', 1));
 
     $this->actingAs($user)
         ->get('/items')

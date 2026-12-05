@@ -1,9 +1,10 @@
+import { Pagination } from '@/components/Pagination';
 import { SunatStatusBadge } from '@/components/SunatStatusBadge';
 import AppLayout from '@/layouts/AppLayout';
 import { formatMoney } from '@/lib/tax';
-import { Invoice } from '@/types';
-import { Head, Link } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { Invoice, Paginated } from '@/types';
+import { Head, Link, router } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
 
 const docTypeLabel: Record<string, string> = {
     '01': 'Factura',
@@ -20,35 +21,36 @@ const statusFilterOptions: Array<{ key: StatusFilter; label: string }> = [
     { key: 'attention', label: 'Requieren atención' },
 ];
 
-export default function InvoicesIndex({ invoices }: { invoices: Invoice[] }) {
-    const [search, setSearch] = useState('');
-    const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+type Props = {
+    invoices: Paginated<Invoice>;
+    filters: { q: string; status: StatusFilter };
+};
 
-    const filtered = useMemo(() => {
-        const term = search.trim().toLowerCase();
-        return invoices.filter((inv) => {
-            if (statusFilter === 'accepted' && !['accepted', 'accepted_with_obs'].includes(inv.sunat_status)) {
-                return false;
-            }
-            if (statusFilter === 'queued' && !['pending_send', 'sending', 'pending_cdr_recovery', 'recovering_cdr'].includes(inv.sunat_status)) {
-                return false;
-            }
-            if (
-                statusFilter === 'attention' &&
-                !['rejected', 'failed_permanent', 'manual_review_needed', 'cdr_recovery_failed'].includes(inv.sunat_status)
-            ) {
-                return false;
-            }
-            if (!term) {
-                return true;
-            }
-            return (
-                `${inv.series}-${inv.number}`.toLowerCase().includes(term) ||
-                (inv.customer?.name ?? '').toLowerCase().includes(term) ||
-                (inv.customer?.doc_number ?? '').toLowerCase().includes(term)
-            );
-        });
-    }, [invoices, search, statusFilter]);
+export default function InvoicesIndex({ invoices, filters }: Props) {
+    const [search, setSearch] = useState(filters.q);
+    const firstRender = useRef(true);
+
+    const reload = (params: { q?: string; status?: StatusFilter }) => {
+        const next = { q: filters.q, status: filters.status, ...params };
+        router.get(
+            '/invoices',
+            { ...(next.q ? { q: next.q } : {}), ...(next.status !== 'all' ? { status: next.status } : {}) },
+            { preserveState: true, preserveScroll: true, replace: true, only: ['invoices', 'filters'] },
+        );
+    };
+
+    // Searches in the database a moment after the user stops typing, not on every key.
+    useEffect(() => {
+        if (firstRender.current) {
+            firstRender.current = false;
+            return;
+        }
+        const timer = setTimeout(() => reload({ q: search.trim() }), 350);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [search]);
+
+    const statusFilter = filters.status;
 
     return (
         <AppLayout>
@@ -80,7 +82,7 @@ export default function InvoicesIndex({ invoices }: { invoices: Invoice[] }) {
                             <button
                                 key={opt.key}
                                 type="button"
-                                onClick={() => setStatusFilter(opt.key)}
+                                onClick={() => reload({ status: opt.key, q: search.trim() })}
                                 className={`rounded-full px-3 py-1 text-xs font-medium transition ${
                                     statusFilter === opt.key
                                         ? 'bg-slate-900 text-white'
@@ -94,11 +96,11 @@ export default function InvoicesIndex({ invoices }: { invoices: Invoice[] }) {
                 </div>
 
                 <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-                    {filtered.length === 0 ? (
+                    {invoices.data.length === 0 ? (
                         <div className="p-6 text-center text-sm text-slate-500">No se encontraron comprobantes.</div>
                     ) : (
                         <div className="divide-y divide-slate-100">
-                            {filtered.map((invoice) => (
+                            {invoices.data.map((invoice) => (
                                 <div
                                     key={invoice.id}
                                     className="flex flex-col gap-3 p-4 hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"
@@ -135,6 +137,8 @@ export default function InvoicesIndex({ invoices }: { invoices: Invoice[] }) {
                         </div>
                     )}
                 </div>
+
+                <Pagination page={invoices} noun="comprobantes" />
             </div>
         </AppLayout>
     );
