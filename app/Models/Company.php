@@ -25,6 +25,7 @@ class Company extends Model
             'webhook_secret_enc' => 'encrypted',
             'cdt_expires_at' => 'datetime',
             'is_active' => 'boolean',
+            'suspended_at' => 'datetime',
         ];
     }
 
@@ -32,6 +33,12 @@ class Company extends Model
     public function isReadyToIssue(): bool
     {
         return ! empty($this->cdt_pem_path) && ! empty($this->sunat_sol_user);
+    }
+
+    /** Company admins who receive operational alerts by email. */
+    public function admins(): HasMany
+    {
+        return $this->hasMany(User::class)->where('role', 'admin');
     }
 
     public function apiTokens(): HasMany

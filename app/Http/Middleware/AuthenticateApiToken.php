@@ -25,7 +25,12 @@ class AuthenticateApiToken implements AuthenticatesRequests
         }
 
         $company = $token->company;
-        if ($company === null || ! $company->is_active) {
+        if ($company === null) {
+            return response()->json(['message' => 'Token de API inválido o revocado.'], 401);
+        }
+
+        // Suspended companies can still check the status of documents already issued, but not issue new ones.
+        if (! $company->is_active && ! $request->isMethodSafe()) {
             return response()->json(['message' => 'La empresa está suspendida. Contacta a tu proveedor.'], 403);
         }
 

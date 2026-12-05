@@ -46,6 +46,13 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'canRegister' => (bool) config('auth.registration_enabled'),
+            'companySuspension' => function () use ($request) {
+                $company = $request->user()?->company;
+
+                return $company && ! $company->is_active
+                    ? ['reason' => $company->suspended_reason]
+                    : null;
+            },
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

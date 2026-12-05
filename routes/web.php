@@ -5,6 +5,7 @@ use App\Http\Controllers\Billing\InvoiceController;
 use App\Http\Controllers\Catalog\CustomerController;
 use App\Http\Controllers\Catalog\ItemController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Platform\PlatformController;
 use App\Http\Controllers\PublicDocumentController;
 use App\Http\Controllers\ServiceDesk\QuotationController;
 use App\Http\Controllers\ServiceDesk\ServiceOrderController;
@@ -65,10 +66,16 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(['company.configured'])->group(function () {
         Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
         Route::get('/invoices/create', [InvoiceController::class, 'create'])->name('invoices.create');
-        Route::post('/invoices', [InvoiceController::class, 'store'])->name('invoices.store');
+        Route::post('/invoices', [InvoiceController::class, 'store'])->middleware('company.active')->name('invoices.store');
         Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
         Route::post('/invoices/{invoice}/retry', [InvoiceController::class, 'retry'])->name('invoices.retry');
-        Route::post('/invoices/{invoice}/credit-notes', [CreditNoteController::class, 'store'])->name('invoices.credit-notes.store');
+        Route::post('/invoices/{invoice}/credit-notes', [CreditNoteController::class, 'store'])->middleware('company.active')->name('invoices.credit-notes.store');
+    });
+
+    Route::middleware(['platform.admin'])->prefix('platform')->group(function () {
+        Route::get('/', [PlatformController::class, 'index'])->name('platform.index');
+        Route::post('/companies/{id}/suspend', [PlatformController::class, 'suspend'])->whereNumber('id')->name('platform.companies.suspend');
+        Route::post('/companies/{id}/reactivate', [PlatformController::class, 'reactivate'])->whereNumber('id')->name('platform.companies.reactivate');
     });
 });
 

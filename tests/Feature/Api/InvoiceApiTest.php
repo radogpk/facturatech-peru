@@ -80,7 +80,9 @@ test('api rejects missing, invalid and revoked tokens, and suspended companies',
         ->assertJsonPath('data.ready_to_issue', true);
 
     $company->update(['is_active' => false]);
-    $this->withToken($plain)->getJson('/api/v1/me')->assertStatus(403);
+    $this->withToken($plain)->getJson('/api/v1/me')->assertOk();
+    $this->withToken($plain)->postJson('/api/v1/invoices', boletaPayload())->assertStatus(403);
+    expect(Invoice::withoutGlobalScopes()->count())->toBe(0);
 
     $company->update(['is_active' => true]);
     ApiToken::query()->update(['revoked_at' => now()]);

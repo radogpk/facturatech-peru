@@ -6,9 +6,11 @@ use App\Models\Invoice;
 use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
 use App\Modules\SunatGateway\DTOs\SunatSendResult;
 use App\Modules\SunatGateway\Enums\SunatSendOutcome;
+use App\Notifications\InvoiceNeedsAttention;
 use App\Support\CpeStorage;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Notification;
 
 class SendInvoiceToSunatJob implements ShouldQueue
 {
@@ -157,6 +159,13 @@ class SendInvoiceToSunatJob implements ShouldQueue
     {
         if (! empty($invoice->company?->webhook_url)) {
             DeliverInvoiceWebhookJob::dispatch($invoice->id);
+        }
+
+        if (in_array($invoice->sunat_status, ['rejected', 'failed_permanent'], true)) {
+            $admins = $invoice->company?->admins()->get() ?? collect();
+            if ($admins->isNotEmpty()) {
+                Notification::send($admins, new InvoiceNeedsAttention($invoice));
+            }
         }
     }
 }

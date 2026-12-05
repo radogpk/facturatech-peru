@@ -2,6 +2,8 @@
 
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\EnsureCompanyConfigured;
+use App\Http\Middleware\EnsureCompanyIsActive;
+use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureRegistrationIsOpen;
 use App\Http\Middleware\EnsureUserHasCompany;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -37,6 +39,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'company.configured' => EnsureCompanyConfigured::class,
             'registration.open' => EnsureRegistrationIsOpen::class,
             'api.token' => AuthenticateApiToken::class,
+            'company.active' => EnsureCompanyIsActive::class,
+            'platform.admin' => EnsurePlatformAdmin::class,
         ]);
 
         $middleware->web(append: [

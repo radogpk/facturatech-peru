@@ -57,6 +57,21 @@ El registro público está cerrado (`REGISTRATION_ENABLED=false`). Para cada com
 
 La referencia de la API está en [`docs/API.md`](docs/API.md).
 
+### Tu panel de plataforma
+
+1. Crea tu usuario (o usa uno existente) y dale acceso: `php artisan users:platform-admin tu@correo.pe`.
+2. Entra a `/platform`: verás todos los comercios, su uso del mes, los comprobantes con problemas y los botones **Suspender / Reactivar**.
+3. Un comercio suspendido no puede emitir comprobantes nuevos (web ni API), pero sus comprobantes ya emitidos se siguen enviando a SUNAT y puede consultarlos.
+
+### Correo de alertas
+
+Los administradores de cada comercio reciben un correo cuando SUNAT rechaza un comprobante, cuando uno vence su plazo sin enviarse, y un resumen cuando hay comprobantes que vencen en menos de 24 horas. Para que lleguen, configura un SMTP en Render (por ejemplo, el plan gratuito de un proveedor de correo transaccional):
+
+- `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT=587`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_ENCRYPTION=tls`
+- `MAIL_FROM_ADDRESS` (un correo de tu dominio verificado en el proveedor) y `MAIL_FROM_NAME`
+
+Sin estas variables los correos solo se escriben en el log.
+
 ---
 
 ## Paso 3: Evitar pausas del plan gratuito (Opcional, $0)

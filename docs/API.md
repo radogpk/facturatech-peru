@@ -122,7 +122,7 @@ function isValidSignature(rawBody, header, secret) {
 | HTTP | Cuándo |
 |---|---|
 | 401 | Token ausente, inválido o revocado. |
-| 403 | Empresa suspendida. |
+| 403 | Empresa suspendida: no puede emitir (las consultas `GET` siguen funcionando). |
 | 404 | El comprobante no existe o es de otra empresa. |
 | 409 | La empresa aún no configuró certificado digital o usuario SOL. |
 | 422 | Datos inválidos: `{ "message": "...", "errors": { "campo": ["..."] } }`. |

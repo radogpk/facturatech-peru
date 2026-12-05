@@ -31,6 +31,7 @@ export interface SharedData {
     quote: { message: string; author: string };
     auth: Auth;
     canRegister?: boolean;
+    companySuspension?: { reason: string | null } | null;
     flash?: FlashMessages;
     [key: string]: unknown;
 }
@@ -41,6 +42,7 @@ export interface User {
     name: string;
     email: string;
     role?: string;
+    is_platform_admin?: boolean;
     avatar?: string;
     email_verified_at: string | null;
     created_at: string;

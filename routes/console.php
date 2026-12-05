@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('invoices:rescue-pending')->everyTenMinutes();
+Schedule::command('invoices:alert-deadlines')->hourly();

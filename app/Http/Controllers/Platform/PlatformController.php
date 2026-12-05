@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Http\Controllers\Platform;
+
+use App\Http\Controllers\Controller;
+use App\Models\Company;
+use App\Models\Invoice;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Operator view across every tenant: who is set up, how much they issue, and which documents need help.
+ * Uses raw/unscoped queries on purpose: the platform admin may also belong to a company of their own.
+ */
+class PlatformController extends Controller
+{
+    private const PENDING = ['pending_send', 'sending', 'pending_cdr_recovery', 'recovering_cdr'];
+
+    private const PROBLEM = ['rejected', 'failed_permanent'];
+
+    public function index(): Response
+    {
+        $monthStart = now()->startOfMonth();
+        $pending = "'".implode("','", self::PENDING)."'";
+        $problem = "'".implode("','", self::PROBLEM)."'";
+
+        $invoiceStats = DB::table('invoices')
+            ->selectRaw("company_id,
+                SUM(CASE WHEN issued_at >= ? THEN 1 ELSE 0 END) AS month_count,
+                SUM(CASE WHEN issued_at >= ? AND doc_type IN ('01','03') THEN total ELSE 0 END) AS month_total,
+                SUM(CASE WHEN sunat_status IN ({$pending}) THEN 1 ELSE 0 END) AS pending_count,
+                SUM(CASE WHEN sunat_status IN ({$problem}) THEN 1 ELSE 0 END) AS problem_count,
+                MAX(issued_at) AS last_issued_at", [$monthStart, $monthStart])
+            ->groupBy('company_id')
+            ->get()
+            ->keyBy('company_id');
+
+        $userCounts = DB::table('users')
+            ->whereNotNull('company_id')
+            ->selectRaw('company_id, COUNT(*) AS total')
+            ->groupBy('company_id')
+            ->pluck('total', 'company_id');
+
+        $tokenCounts = DB::table('api_tokens')
+            ->whereNull('revoked_at')
+            ->selectRaw('company_id, COUNT(*) AS total')
+            ->groupBy('company_id')
+            ->pluck('total', 'company_id');
+
+        $companies = Company::query()->orderBy('razon_social')->get()->map(function (Company $company) use ($invoiceStats, $userCounts, $tokenCounts) {
+            $stats = $invoiceStats->get($company->id);
+
+            return [
+                'id' => $company->id,
+                'ruc' => $company->ruc,
+                'razon_social' => $company->razon_social,
+                'sunat_env' => $company->sunat_env,
+                'ready_to_issue' => $company->isReadyToIssue(),
+                'cdt_expires_at' => $company->cdt_expires_at?->toDateString(),
+                'cdt_expiring_soon' => (bool) ($company->cdt_expires_at && $company->cdt_expires_at->lte(now()->addDays(30))),
+                'is_active' => $company->is_active,
+                'suspended_reason' => $company->suspended_reason,
+                'users_count' => (int) ($userCounts[$company->id] ?? 0),
+                'active_tokens' => (int) ($tokenCounts[$company->id] ?? 0),
+                'month_count' => (int) ($stats->month_count ?? 0),
+                'month_total' => round((float) ($stats->month_total ?? 0), 2),
+                'pending_count' => (int) ($stats->pending_count ?? 0),
+                'problem_count' => (int) ($stats->problem_count ?? 0),
+                'last_issued_at' => $stats?->last_issued_at,
+            ];
+        });
+
+        $attention = Invoice::withoutGlobalScopes()
+            ->with(['company:id,ruc,razon_social'])
+            ->where(function ($query) {
+                $query->where(fn ($q) => $q->whereIn('sunat_status', self::PROBLEM)->where('updated_at', '>=', now()->subDays(30)))
+                    ->orWhere(fn ($q) => $q->whereIn('sunat_status', self::PENDING)->where('sunat_deadline_at', '<=', now()->addDay()));
+            })
+            ->orderBy('sunat_deadline_at')
+            ->limit(100)
+            ->get()
+            ->map(fn (Invoice $invoice) => [
+                'id' => $invoice->id,
+                'company' => $invoice->company?->razon_social,
+                'ruc' => $invoice->company?->ruc,
+                'document_number' => "{$invoice->series}-{$invoice->number}",
+                'total' => $invoice->total,
+                'sunat_status' => $invoice->sunat_status,
+                'sunat_code' => $invoice->sunat_code,
+                'sunat_message' => $invoice->sunat_message,
+                'sunat_deadline_at' => $invoice->sunat_deadline_at?->toIso8601String(),
+                'retry_count' => $invoice->retry_count,
+            ]);
+
+        return Inertia::render('Platform/Index', [
+            'companies' => $companies,
+            'attention' => $attention,
+            'totals' => [
+                'companies' => $companies->count(),
+                'active' => $companies->where('is_active', true)->count(),
+                'ready' => $companies->where('ready_to_issue', true)->count(),
+                'month_count' => $companies->sum('month_count'),
+                'month_total' => round($companies->sum('month_total'), 2),
+            ],
+        ]);
+    }
+
+    public function suspend(Request $request, int $id): RedirectResponse
+    {
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+        $company = Company::findOrFail($id);
+
+        $company->forceFill([
+            'is_active' => false,
+            'suspended_reason' => $validated['reason'],
+            'suspended_at' => now(),
+        ])->save();
+
+        return back()->with('success', "{$company->razon_social} fue suspendida. Sus comprobantes ya emitidos se siguen enviando a SUNAT.");
+    }
+
+    public function reactivate(int $id): RedirectResponse
+    {
+        $company = Company::findOrFail($id);
+
+        $company->forceFill([
+            'is_active' => true,
+            'suspended_reason' => null,
+            'suspended_at' => null,
+        ])->save();
+
+        return back()->with('success', "{$company->razon_social} fue reactivada.");
+    }
+}

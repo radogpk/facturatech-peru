@@ -50,6 +50,11 @@ export default function AppLayout({ children }: PropsWithChildren) {
                             Integraciones / API
                         </Link>
                     )}
+                    {props.auth?.user?.is_platform_admin === true && (
+                        <Link href="/platform" className={`mt-3 border-t border-slate-200 pt-3 ${navLinkClass('/platform')}`}>
+                            Plataforma
+                        </Link>
+                    )}
                 </div>
 
                 <div className="border-t border-slate-200 pt-3">
@@ -70,6 +75,11 @@ export default function AppLayout({ children }: PropsWithChildren) {
                         FacturaTech Perú
                     </Link>
                     <div className="flex items-center gap-3 text-xs">
+                        {props.auth?.user?.is_platform_admin === true && (
+                            <Link href="/platform" className="font-semibold text-slate-900">
+                                Plataforma
+                            </Link>
+                        )}
                         <Link href="/settings/company" className="text-slate-600 hover:text-slate-900">
                             Empresa
                         </Link>
@@ -80,6 +90,14 @@ export default function AppLayout({ children }: PropsWithChildren) {
                 </header>
 
                 <main className="flex-1 p-4 md:p-6">
+                    {props.companySuspension && (
+                        <div className="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
+                            <span className="font-semibold">Empresa suspendida.</span> No puedes emitir nuevos comprobantes; los ya emitidos se siguen
+                            enviando a SUNAT.
+                            {props.companySuspension.reason && <> Motivo: {props.companySuspension.reason}.</>} Contacta a tu proveedor para
+                            reactivarla.
+                        </div>
+                    )}
                     {flash?.success && (
                         <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
                             {flash.success}
