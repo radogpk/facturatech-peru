@@ -36,7 +36,7 @@ class InvoiceSentToCustomer extends Notification implements ShouldQueue
         return (new MailMessage)
             ->subject("{$label} electrónica {$number} de {$company}")
             ->greeting('Hola,')
-            ->line("{$company} (RUC {$invoice->company->ruc}) te emitió la {$label} electrónica {$number} por S/ ".number_format((float) $invoice->total, 2).'.')
+            ->line("{$company} (RUC {$invoice->company->ruc}) te emitió la {$label} electrónica {$number} por ".$invoice->money($invoice->total).'.')
             ->line('SUNAT ya la validó. Puedes verla, descargarla o imprimirla cuando quieras:')
             ->action('Ver comprobante', route('public.invoices.show', $invoice->public_token))
             ->line('PDF: '.route('public.invoices.pdf', $invoice->public_token))

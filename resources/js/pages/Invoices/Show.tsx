@@ -1,7 +1,8 @@
 import { FormErrors } from '@/components/FormErrors';
+import { PaymentTermsSummary } from '@/components/PaymentTermsSummary';
 import { SunatStatusBadge } from '@/components/SunatStatusBadge';
 import AppLayout from '@/layouts/AppLayout';
-import { formatPen } from '@/lib/tax';
+import { formatMoney, formatPen } from '@/lib/tax';
 import { Invoice } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { FormEvent, useEffect, useState } from 'react';
@@ -29,6 +30,7 @@ const REASON_DESC: Record<string, string> = {
 };
 
 export default function InvoicesShow({ invoice, creditNotes = [], creditBalance = null }: Props) {
+    const money = (amount: number | string | null | undefined) => formatMoney(amount, invoice.currency);
     const [phone, setPhone] = useState(invoice.customer?.phone ?? '');
     const [showCreditNoteForm, setShowCreditNoteForm] = useState(false);
     const [returnQty, setReturnQty] = useState<Record<number, string>>({});
@@ -104,7 +106,7 @@ export default function InvoicesShow({ invoice, creditNotes = [], creditBalance 
                             <h1 className="text-xl font-bold text-slate-900">
                                 {docTitle[invoice.doc_type] ?? invoice.doc_type} {invoice.series}-{String(invoice.number).padStart(6, '0')}
                             </h1>
-                            <SunatStatusBadge status={invoice.sunat_status} />
+                            <SunatStatusBadge status={invoice.sunat_status} env={invoice.sunat_env} />
                         </div>
                         <p className="mt-1 text-xs text-slate-500">
                             Emitido el {invoice.issue_date} · Hash CPE: {invoice.hash_cpe}
@@ -221,6 +223,13 @@ export default function InvoicesShow({ invoice, creditNotes = [], creditBalance 
                         </div>
                     </div>
 
+                    <PaymentTermsSummary
+                        currency={invoice.currency}
+                        exchangeRate={invoice.exchange_rate}
+                        paymentMethod={invoice.payment_method}
+                        installments={invoice.installments}
+                    />
+
                     {invoice.operation_type === '1001' && (
                         <div className="mb-3 rounded-lg bg-indigo-50 p-3 text-xs text-indigo-900">
                             <strong>Detracción 12% Cód. {invoice.detraction_code ?? '020'}:</strong> {formatPen(invoice.detraction_amount ?? 0)} ·
@@ -247,8 +256,8 @@ export default function InvoicesShow({ invoice, creditNotes = [], creditBalance 
                                         </div>
                                     </td>
                                     <td className="py-2 text-right">{item.quantity}</td>
-                                    <td className="py-2 text-right">{formatPen(item.unit_price)}</td>
-                                    <td className="py-2 text-right font-medium">{formatPen(item.line_total ?? 0)}</td>
+                                    <td className="py-2 text-right">{money(item.unit_price)}</td>
+                                    <td className="py-2 text-right font-medium">{money(item.line_total ?? 0)}</td>
                                 </tr>
                             ))}
                         </tbody>
@@ -257,15 +266,15 @@ export default function InvoicesShow({ invoice, creditNotes = [], creditBalance 
                     <div className="mt-4 space-y-1 border-t border-slate-200 pt-3 text-sm">
                         <div className="flex justify-between text-slate-600">
                             <span>Subtotal</span>
-                            <span>{formatPen(invoice.subtotal)}</span>
+                            <span>{money(invoice.subtotal)}</span>
                         </div>
                         <div className="flex justify-between text-slate-600">
                             <span>IGV</span>
-                            <span>{formatPen(invoice.igv)}</span>
+                            <span>{money(invoice.igv)}</span>
                         </div>
                         <div className="flex justify-between text-base font-bold text-slate-900">
                             <span>Total</span>
-                            <span>{formatPen(invoice.total)}</span>
+                            <span>{money(invoice.total)}</span>
                         </div>
                     </div>
                 </div>
@@ -281,7 +290,7 @@ export default function InvoicesShow({ invoice, creditNotes = [], creditBalance 
                                     </Link>
                                     <span className="flex items-center gap-2">
                                         <SunatStatusBadge status={note.sunat_status} />
-                                        <span className="font-semibold text-slate-900">{formatPen(note.total)}</span>
+                                        <span className="font-semibold text-slate-900">{money(note.total)}</span>
                                     </span>
                                 </li>
                             ))}
@@ -347,7 +356,7 @@ export default function InvoicesShow({ invoice, creditNotes = [], creditBalance 
                                                     <div className="min-w-0">
                                                         <div className="truncate text-slate-900">{line.description}</div>
                                                         <div className="text-xs text-slate-500">
-                                                            {formatPen(line.unit_price)} c/u · pendiente {line.remaining} de {line.quantity}
+                                                            {money(line.unit_price)} c/u · pendiente {line.remaining} de {line.quantity}
                                                         </div>
                                                     </div>
                                                     <input
@@ -364,7 +373,7 @@ export default function InvoicesShow({ invoice, creditNotes = [], creditBalance 
                                                 </li>
                                             ))}
                                         </ul>
-                                        <p className="text-right text-sm font-semibold text-slate-900">Total a devolver: {formatPen(partialTotal)}</p>
+                                        <p className="text-right text-sm font-semibold text-slate-900">Total a devolver: {money(partialTotal)}</p>
                                     </div>
                                 )}
 

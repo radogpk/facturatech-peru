@@ -63,9 +63,10 @@
   </table>
 
   <p style="text-align:right">
-    <strong>Op. Gravada/Base:</strong> S/ {{ number_format($quotation->subtotal, 2) }}<br>
-    <strong>IGV (18%):</strong> S/ {{ number_format($quotation->igv, 2) }}<br>
-    <strong>TOTAL:</strong> S/ {{ number_format($quotation->total, 2) }}
+    @php($symbol = \App\Models\Invoice::CURRENCY_SYMBOLS[$quotation->currency] ?? 'S/')
+    <strong>Op. Gravada/Base:</strong> {{ $symbol }} {{ number_format($quotation->subtotal, 2) }}<br>
+    <strong>IGV (18%):</strong> {{ $symbol }} {{ number_format($quotation->igv, 2) }}<br>
+    <strong>TOTAL:</strong> {{ $symbol }} {{ number_format($quotation->total, 2) }}
   </p>
 
   @if($quotation->notes)

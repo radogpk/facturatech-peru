@@ -60,6 +60,9 @@ php artisan test --group=sunat-beta           # envía XML reales al entorno bet
 | `users:platform-admin correo [--revoke]` | Dar o quitar acceso al panel de plataforma. |
 | `invoices:rescue-pending` | Reencola envíos a SUNAT trabados o con reintento vencido (programado cada 10 min). |
 | `invoices:alert-deadlines` | Avisa por correo de comprobantes que vencen su plazo en menos de 24 h (programado cada hora). |
+| `backup:run [--keep-days=30]` | Respaldo cifrado de la base de datos en el almacenamiento S3 (programado a las 03:15). |
+| `backup:restore [archivo] [--list]` | Restaura un respaldo sobre una base vacía y migrada. |
+| `system:check` | Estado de base de datos, almacenamiento, tareas programadas, cola, respaldo, correo y configuración. Sale con error si algo falla. |
 
 ## Análisis de producto y competencia
 
@@ -69,11 +72,13 @@ Posicionamiento, comparación con Nubefact, Alegra, Bsale y el facturador gratui
 
 Guía paso a paso (Render + Supabase, alta de comercios, panel y correo): [`DEPLOY.md`](DEPLOY.md).
 
+Primer cliente (trámites SUNAT del comercio, prueba en beta, paso a producción, operación diaria y costos): [`docs/PRIMER-CLIENTE.md`](docs/PRIMER-CLIENTE.md).
+
 ## Antes de vender: checklist de salida a producción
 
 **Infraestructura**
 - [ ] Plan pagado del servidor (el gratuito se duerme y detiene la cola de envíos a SUNAT). Idealmente web y worker de cola como servicios separados.
-- [ ] Base de datos con copias de seguridad automáticas (plan pagado de Supabase o equivalente) y prueba de restauración hecha al menos una vez.
+- [ ] Respaldo diario activo (`backup:run`, en verde en **Estado del sistema**) y una prueba de restauración hecha al menos una vez. Copia semanal fuera de Supabase.
 - [ ] `APP_KEY` guardado fuera del servidor: sin él no se pueden descifrar certificados ni claves SOL. Si se rota, usar `APP_PREVIOUS_KEYS`.
 - [ ] SMTP configurado (`MAIL_*`) y probado: sin él no llegan invitaciones ni alertas.
 - [ ] Monitor externo a `/up/db` con aviso si cae.
@@ -81,7 +86,7 @@ Guía paso a paso (Render + Supabase, alta de comercios, panel y correo): [`DEPL
 
 **SUNAT y legal (validar con un contador)**
 - [ ] Cada comercio afiliado como emisor electrónico (SEE del contribuyente) con su certificado digital y un usuario SOL secundario solo para facturación.
-- [ ] Confirmar plazos vigentes de envío de boletas y facturas (el sistema usa 3 días para facturas y 7 para boletas).
+- [ ] Confirmar plazos vigentes de envío de boletas y facturas (el sistema usa 3 días calendario para facturas y 5 para boletas enviadas una por una, según SUNAT; avisa 24 h antes).
 - [ ] Contrato o términos de servicio: responsabilidades, disponibilidad, qué pasa al suspender por falta de pago.
 - [ ] Política de privacidad y cumplimiento de la Ley 29733 de protección de datos personales.
 - [ ] Si algún día firmas en nombre de comercios sin certificado propio: registrarse como PSE o integrarse con uno autorizado.
@@ -92,7 +97,7 @@ Guía paso a paso (Render + Supabase, alta de comercios, panel y correo): [`DEPL
 
 ## Limitaciones conocidas
 
-- Solo soles (PEN); la columna de moneda ya existe para USD.
+- Soles y dólares (con tipo de cambio de SUNAT); ventas al contado o al crédito en cuotas (solo facturas).
 - Las anulaciones se hacen con nota de crédito; no hay comunicación de baja ni resumen diario (las boletas se envían una por una).
-- Sin notas de débito, guías de remisión ni retenciones/percepciones.
+- Sin notas de débito, guías de remisión ni retenciones/percepciones (la guía se emite desde SOL).
 - El cobro de suscripciones es manual (suspender y reactivar desde `/platform`).

@@ -55,6 +55,10 @@ curl -X POST https://<tu-dominio>/api/v1/invoices \
 | `items[].unit_price` | sí | Precio unitario **con IGV**. |
 | `items[].unit_code` | no | `NIU` producto (por defecto) o `ZZ` servicio. |
 | `items[].igv_type` | no | `10` gravado (por defecto), `20` exonerado, `30` inafecto. |
+| `currency` | no | `PEN` (por defecto) o `USD`. Los precios van en esa moneda. |
+| `exchange_rate` | con `USD` | Tipo de cambio venta del día (soles por dólar). Convierte a soles los límites de S/ 700 y la detracción. |
+| `payment_method` | no | `contado` (por defecto) o `credito` (solo facturas). |
+| `installments[]` | con `credito` | Cuotas `{ "amount": 500.00, "due_date": "2027-01-15" }`, de 1 a 36, con vencimiento posterior a hoy. Deben sumar el total menos la detracción, si la hay. La respuesta devuelve `currency`, `exchange_rate`, `payment_method` e `installments`. |
 
 Respuesta `201`:
 

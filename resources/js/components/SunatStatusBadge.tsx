@@ -1,4 +1,5 @@
-export function SunatStatusBadge({ status }: { status: string }) {
+/** Pass env so documents issued in SUNAT beta are never mistaken for real ones. */
+export function SunatStatusBadge({ status, env }: { status: string; env?: string }) {
     const map: Record<string, { label: string; cls: string }> = {
         accepted: { label: 'Aceptado SUNAT', cls: 'bg-emerald-100 text-emerald-800' },
         accepted_with_obs: { label: 'Aceptado (Obs.)', cls: 'bg-emerald-100 text-emerald-800' },
@@ -11,5 +12,20 @@ export function SunatStatusBadge({ status }: { status: string }) {
     };
     const cfg = map[status] ?? { label: status, cls: 'bg-slate-100 text-slate-800' };
 
-    return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${cfg.cls}`}>{cfg.label}</span>;
+    const badge = <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${cfg.cls}`}>{cfg.label}</span>;
+    if (env !== 'beta') {
+        return badge;
+    }
+
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1">
+            <span
+                className="inline-flex rounded-full border border-red-300 px-2 py-0.5 text-xs font-semibold text-red-700"
+                title="Emitido en SUNAT beta: sin valor tributario"
+            >
+                Prueba
+            </span>
+            {badge}
+        </span>
+    );
 }

@@ -1,6 +1,6 @@
 import { SunatStatusBadge } from '@/components/SunatStatusBadge';
 import AppLayout from '@/layouts/AppLayout';
-import { formatPen } from '@/lib/tax';
+import { formatMoney } from '@/lib/tax';
 import { Invoice } from '@/types';
 import { Head, Link } from '@inertiajs/react';
 
@@ -218,8 +218,8 @@ export default function Dashboard({ counters, cdtExpiringSoon, cdtExpiresAt, pla
                                         </div>
                                     </div>
                                     <div className="flex items-center justify-between gap-3 sm:justify-end">
-                                        <SunatStatusBadge status={invoice.sunat_status} />
-                                        <span className="text-sm font-semibold text-slate-900">{formatPen(invoice.total)}</span>
+                                        <SunatStatusBadge status={invoice.sunat_status} env={invoice.sunat_env} />
+                                        <span className="text-sm font-semibold text-slate-900">{formatMoney(invoice.total, invoice.currency)}</span>
                                     </div>
                                 </Link>
                             ))}

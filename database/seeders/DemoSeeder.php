@@ -41,6 +41,7 @@ class DemoSeeder extends Seeder
             'razon_social' => 'POLLERIA DEMO SAC',
             'nombre_comercial' => 'Pollería Demo',
             'direccion' => 'AV. LARCO 123, MIRAFLORES',
+            'cta_detraccion' => '00-000-123456',
             'ubigeo' => '150122',
             'sunat_sol_user' => 'MODDATOS',
             'sunat_sol_pass_enc' => 'moddatos',

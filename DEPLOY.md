@@ -1,6 +1,6 @@
 # Despliegue gratuito en la nube ($0/mes, sin tarjeta)
 
-Arquitectura recomendada para 1 cliente en producción inicial:
+Arquitectura recomendada para los primeros clientes. Para poner a facturar al primer comercio, sigue después [`docs/PRIMER-CLIENTE.md`](docs/PRIMER-CLIENTE.md).
 
 1. **Base de datos y archivos:** **Supabase (Free Tier)**
    - **PostgreSQL 17** gestionado (hasta 500 MB).
@@ -72,15 +72,23 @@ Los administradores de cada comercio reciben un correo cuando SUNAT rechaza un c
 
 Sin estas variables los correos solo se escriben en el log.
 
+### Estado del sistema y respaldos
+
+- En `/platform`, **Estado del sistema** revisa la base de datos, el almacenamiento, las tareas programadas, la cola de envío a SUNAT, el respaldo diario, el correo y la configuración de producción. Lo mismo desde la Shell de Render: `php artisan system:check` (termina con error si algo falla).
+- **Respaldo diario a las 03:15 (hora de Lima)** de toda la base de datos, cifrado con `APP_KEY` y guardado en el bucket (`backups/`), con 30 días de historial. Supabase Free no hace respaldos: este es el único. Manual: `php artisan backup:run`.
+- Restaurar (solo sobre una base vacía y migrada, con el mismo `APP_KEY`): `php artisan backup:restore --list` y `php artisan backup:restore backups/<archivo>`.
+- Descarga una copia del último respaldo fuera de Supabase al menos una vez a la semana.
+
 ---
 
-## Paso 3: Evitar pausas del plan gratuito (Opcional, $0)
+## Paso 3: Mantener el servidor despierto (obligatorio en el plan gratuito, $0)
 
 - **Render Free** suspende el servicio tras **15 minutos sin tráfico** (~15–30 s en despertar en la primera visita del día).
 - **Supabase Free** pausa la base de datos tras **7 días seguidos sin ninguna consulta SQL**.
-- Si deseas mantener ambos activos en horario laboral sin costo:
+- Si el servidor duerme, **también se detienen la cola de envío a SUNAT, los reintentos, las alertas y el respaldo diario**. Por eso el monitor es obligatorio:
   - Configura un monitor gratuito (por ejemplo, **cron-job.org** o **UptimeRobot**) haciendo `GET` cada 10–14 minutos a `https://tu-servicio.onrender.com/up/db`.
   - Esto responde `{"ok":true}` ejecutando `SELECT 1` en Postgres, sin exponer datos de la empresa.
+  - Un servicio despierto todo el mes usa unas 744 h de las 750 h gratuitas de Render: alcanza para **un** servicio. Con varios clientes pasa a un plan pagado.
 
 ---
 

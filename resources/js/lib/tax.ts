@@ -8,10 +8,16 @@ export interface LiveTaxSummary {
     total: number;
     appliesDetraction: boolean;
     detractionCode: string;
+    /** Always in soles, as SUNAT takes it. */
     detractionAmount: number;
+    /** What the customer pays the seller: the total minus the detraction, in the document currency. */
+    netPending: number;
+    /** The total in soles, for the S/ 700 thresholds. */
+    totalInSoles: number;
 }
 
-export function calculateLiveTaxes(docType: '01' | '03' | '07', lines: InvoiceItem[]): LiveTaxSummary {
+/** @param exchangeRate soles per unit of the document currency (1 for soles) */
+export function calculateLiveTaxes(docType: '01' | '03' | '07', lines: InvoiceItem[], exchangeRate = 1): LiveTaxSummary {
     let subtotal = 0;
     let igv = 0;
     let total = 0;
@@ -35,7 +41,9 @@ export function calculateLiveTaxes(docType: '01' | '03' | '07', lines: InvoiceIt
         }
     }
 
-    const appliesDetraction = docType === '01' && hasDetractionEligible && total > 700;
+    const rate = exchangeRate > 0 ? exchangeRate : 1;
+    const totalInSoles = round2(total * rate);
+    const appliesDetraction = docType === '01' && hasDetractionEligible && totalInSoles > 700;
 
     return {
         subtotal,
@@ -43,10 +51,36 @@ export function calculateLiveTaxes(docType: '01' | '03' | '07', lines: InvoiceIt
         total,
         appliesDetraction,
         detractionCode,
-        detractionAmount: appliesDetraction ? round2(total * 0.12) : 0,
+        detractionAmount: appliesDetraction ? round2(total * rate * 0.12) : 0,
+        netPending: appliesDetraction ? round2(total - round2(total * 0.12)) : total,
+        totalInSoles,
     };
 }
 
-export function formatPen(amount: number): string {
-    return `S/ ${Number(amount || 0).toFixed(2)}`;
+export const CURRENCY_SYMBOLS: Record<string, string> = { PEN: 'S/', USD: 'US$' };
+
+export function formatMoney(amount: number | string | null | undefined, currency = 'PEN'): string {
+    return `${CURRENCY_SYMBOLS[currency] ?? currency} ${Number(amount || 0).toFixed(2)}`;
+}
+
+export function formatPen(amount: number | string | null | undefined): string {
+    return formatMoney(amount, 'PEN');
+}
+
+/**
+ * Splits what the customer owes into equal installments, due every `everyDays` days from today.
+ * The last one absorbs the rounding so they always add up exactly.
+ */
+export function splitInstallments(amount: number, count: number, everyDays: number, from = new Date()): { amount: string; due_date: string }[] {
+    const n = Math.max(1, Math.min(36, Math.floor(count) || 1));
+    const days = Math.max(1, Math.floor(everyDays) || 30);
+    const each = Math.floor((amount / n) * 100) / 100;
+
+    return Array.from({ length: n }, (_, i) => {
+        const due = new Date(from.getFullYear(), from.getMonth(), from.getDate() + days * (i + 1));
+        const value = i === n - 1 ? round2(amount - each * (n - 1)) : each;
+        const iso = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`;
+
+        return { amount: value.toFixed(2), due_date: iso };
+    });
 }

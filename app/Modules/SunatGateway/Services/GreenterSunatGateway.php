@@ -13,8 +13,10 @@ use Greenter\Model\Client\Client;
 use Greenter\Model\Company\Address;
 use Greenter\Model\Company\Company as GreenterCompany;
 use Greenter\Model\Response\BillResult;
+use Greenter\Model\Sale\Cuota;
 use Greenter\Model\Sale\Detraction;
 use Greenter\Model\Sale\FormaPagos\FormaPagoContado;
+use Greenter\Model\Sale\FormaPagos\FormaPagoCredito;
 use Greenter\Model\Sale\Invoice as GreenterInvoice;
 use Greenter\Model\Sale\Legend;
 use Greenter\Model\Sale\Note as GreenterNote;
@@ -317,10 +319,19 @@ class GreenterSunatGateway implements SunatGatewayInterface
             ->setSerie($payload['series'])
             ->setCorrelativo((string) $payload['number'])
             ->setFechaEmision(new DateTime($payload['issue_date']))
-            ->setFormaPago(new FormaPagoContado)
+            ->setFormaPago(empty($payload['payment'])
+                ? new FormaPagoContado
+                : new FormaPagoCredito((float) $payload['payment']['net_amount'], $currency))
             ->setTipoMoneda($currency)
             ->setCompany($greenterCompany)
             ->setClient($client);
+
+        if (! empty($payload['payment'])) {
+            $doc->setCuotas(array_map(fn (array $installment) => (new Cuota)
+                ->setMoneda($currency)
+                ->setMonto((float) $installment['amount'])
+                ->setFechaPago(new DateTime($installment['due_date'])), $payload['payment']['installments']));
+        }
 
         if (! empty($payload['detraction'])) {
             $doc->setDetraccion((new Detraction)

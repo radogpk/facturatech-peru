@@ -16,6 +16,9 @@
 </style>
 </head>
 <body>
+  @if($invoice->sunat_env !== 'prod')
+    <div class="center title" style="border: 1px solid #000; padding: 2pt; margin-bottom: 4pt;">PRUEBA — SIN VALOR TRIBUTARIO</div>
+  @endif
   <div class="center">
     <div class="title">{{ $invoice->company->nombre_comercial ?: $invoice->company->razon_social }}</div>
     @if($invoice->company->nombre_comercial)
@@ -59,7 +62,7 @@
       <td colspan="2">{{ $item->description }}</td>
     </tr>
     <tr>
-      <td class="small">{{ rtrim(rtrim(number_format($item->quantity, 3, '.', ''), '0'), '.') }} x S/ {{ number_format($item->unit_price, 2) }}</td>
+      <td class="small">{{ rtrim(rtrim(number_format($item->quantity, 3, '.', ''), '0'), '.') }} x {{ $invoice->money($item->unit_price) }}</td>
       <td class="num">{{ number_format($item->line_total, 2) }}</td>
     </tr>
     @endforeach
@@ -67,10 +70,22 @@
   <div class="rule"></div>
 
   <table>
-    <tr><td>Op. gravada</td><td class="num">S/ {{ number_format($invoice->subtotal, 2) }}</td></tr>
-    <tr><td>IGV 18%</td><td class="num">S/ {{ number_format($invoice->igv, 2) }}</td></tr>
-    <tr class="total"><td>TOTAL</td><td class="num">S/ {{ number_format($invoice->total, 2) }}</td></tr>
+    <tr><td>Op. gravada</td><td class="num">{{ $invoice->money($invoice->subtotal) }}</td></tr>
+    <tr><td>IGV 18%</td><td class="num">{{ $invoice->money($invoice->igv) }}</td></tr>
+    <tr class="total"><td>TOTAL</td><td class="num">{{ $invoice->money($invoice->total) }}</td></tr>
   </table>
+  @if($invoice->currency !== 'PEN' && $invoice->exchange_rate)
+    <div class="small">Tipo de cambio: {{ number_format($invoice->exchange_rate, 3) }}</div>
+  @endif
+  @if($invoice->payment_method === 'credito' && $invoice->installments)
+    <div class="rule"></div>
+    <div>Forma de pago: CRÉDITO</div>
+    <table>
+      @foreach($invoice->installments as $installment)
+        <tr><td class="small">Cuota {{ $installment['number'] }} · vence {{ \Illuminate\Support\Carbon::parse($installment['due_date'])->format('d/m/Y') }}</td><td class="num">{{ $invoice->money($installment['amount']) }}</td></tr>
+      @endforeach
+    </table>
+  @endif
 
   @if($invoice->operation_type === '1001')
     <div class="rule"></div>

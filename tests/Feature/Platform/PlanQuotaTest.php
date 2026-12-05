@@ -35,7 +35,7 @@ beforeEach(function () {
         }
     });
 
-    $this->company = Company::factory()->create(['cdt_pem_path' => 'tenants/x/cert.pem.enc', 'monthly_quota' => 2]);
+    $this->company = Company::factory()->create(['cdt_pem_path' => 'tenants/x/cert.pem.enc', 'monthly_quota' => 2, 'sunat_env' => 'prod']);
     $this->user = User::factory()->create(['company_id' => $this->company->id, 'role' => 'admin']);
     foreach ([['03', 'B001'], ['07', 'BC01']] as [$docType, $prefix]) {
         Series::create(['company_id' => $this->company->id, 'doc_type' => $docType, 'prefix' => $prefix, 'current_number' => 0]);

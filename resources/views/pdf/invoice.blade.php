@@ -11,10 +11,14 @@
   table.items th { background: #f3f4f6; text-align: left; }
   .num { text-align: right; }
   .detraction { margin-top: 10px; padding: 8px; border: 1px solid #b45309; background: #fffbeb; }
+  .test-doc { margin-bottom: 10px; padding: 8px; border: 2px solid #b91c1c; color: #b91c1c; text-align: center; font-weight: bold; }
   .credit-note-ref { margin-top: 8px; padding: 8px; border: 1px solid #d1d5db; background: #f9fafb; }
 </style>
 </head>
 <body>
+  @if($invoice->sunat_env !== 'prod')
+    <div class="test-doc">DOCUMENTO DE PRUEBA (SUNAT BETA) — SIN VALOR TRIBUTARIO</div>
+  @endif
   <table class="header">
     <tr>
       <td width="62%">
@@ -42,7 +46,13 @@
     @if($invoice->customer->address)
       <strong>Dirección:</strong> {{ $invoice->customer->address }}<br>
     @endif
-    <strong>Fecha Emisión:</strong> {{ $invoice->issue_date->format('d/m/Y') }} | <strong>Moneda:</strong> SOLES (PEN)
+    <strong>Fecha Emisión:</strong> {{ $invoice->issue_date->format('d/m/Y') }} | <strong>Moneda:</strong> {{ $invoice->currency === 'USD' ? 'DÓLARES AMERICANOS (USD)' : 'SOLES (PEN)' }}
+    @if($invoice->currency !== 'PEN' && $invoice->exchange_rate)
+      | <strong>Tipo de cambio:</strong> {{ number_format($invoice->exchange_rate, 3) }}
+    @endif
+    @if($invoice->doc_type !== '07')
+      <br><strong>Forma de pago:</strong> {{ $invoice->payment_method === 'credito' ? 'CRÉDITO' : 'CONTADO' }}
+    @endif
   </div>
 
   @if($invoice->doc_type === '07' && $invoice->relatedInvoice)
@@ -76,15 +86,36 @@
   </table>
 
   <p style="text-align:right">
-    <strong>Op. Gravada/Base:</strong> S/ {{ number_format($invoice->subtotal, 2) }}<br>
-    <strong>IGV (18%):</strong> S/ {{ number_format($invoice->igv, 2) }}<br>
-    <strong>TOTAL:</strong> S/ {{ number_format($invoice->total, 2) }}
+    <strong>Op. Gravada/Base:</strong> {{ $invoice->money($invoice->subtotal) }}<br>
+    <strong>IGV (18%):</strong> {{ $invoice->money($invoice->igv) }}<br>
+    <strong>TOTAL:</strong> {{ $invoice->money($invoice->total) }}
   </p>
+
+  @if($invoice->payment_method === 'credito' && $invoice->installments)
+  <table class="items" style="width: 60%;">
+    <thead>
+      <tr><th>Cuota</th><th>Vencimiento</th><th class="num">Monto</th></tr>
+    </thead>
+    <tbody>
+      @foreach($invoice->installments as $installment)
+      <tr>
+        <td>{{ $installment['number'] }}</td>
+        <td>{{ \Illuminate\Support\Carbon::parse($installment['due_date'])->format('d/m/Y') }}</td>
+        <td class="num">{{ $invoice->money($installment['amount']) }}</td>
+      </tr>
+      @endforeach
+      <tr>
+        <td colspan="2"><strong>Monto neto pendiente de pago</strong></td>
+        <td class="num"><strong>{{ $invoice->money(collect($invoice->installments)->sum('amount')) }}</strong></td>
+      </tr>
+    </tbody>
+  </table>
+  @endif
 
   @if($invoice->operation_type === '1001')
   <div class="detraction">
     <strong>OPERACIÓN SUJETA AL SPOT (DETRACCIÓN)</strong><br>
-    Bien/Servicio Cód.: {{ $invoice->detraction_code }} ({{ $invoice->detraction_percent }}%) — Monto: S/ {{ number_format((float) $invoice->detraction_amount, 2) }}<br>
+    Bien/Servicio Cód.: {{ $invoice->detraction_code }} ({{ $invoice->detraction_percent }}%) — Monto: S/ {{ number_format((float) $invoice->detraction_amount, 2) }}{{ $invoice->currency !== 'PEN' ? ' (en soles)' : '' }}<br>
     Cuenta Banco de la Nación: <strong>{{ $invoice->detraction_account }}</strong>
   </div>
   @endif

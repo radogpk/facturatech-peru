@@ -35,7 +35,7 @@ class InvoicesNearDeadline extends Notification implements ShouldQueue
             ->line('Estos comprobantes todavía no fueron aceptados por SUNAT y su plazo de envío está por vencer. Seguimos reintentando automáticamente, pero conviene revisarlos:');
 
         foreach ($this->invoices->take(20) as $invoice) {
-            $mail->line("• {$invoice->series}-{$invoice->number} — S/ ".number_format((float) $invoice->total, 2)
+            $mail->line("• {$invoice->series}-{$invoice->number} — ".$invoice->money($invoice->total)
                 .' — vence '.$invoice->sunat_deadline_at?->timezone(config('app.timezone'))->format('d/m H:i')
                 .($invoice->sunat_message ? " — {$invoice->sunat_message}" : ''));
         }

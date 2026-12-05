@@ -77,6 +77,7 @@ class InvoiceApiController extends Controller
             'items.*.unit_price' => ['required', 'numeric', 'min:0.01'],
             'items.*.unit_code' => ['nullable', 'in:NIU,ZZ'],
             'items.*.igv_type' => ['nullable', 'in:10,20,30'],
+            ...IssueInvoiceAction::paymentRules(),
         ]);
 
         if ($existing = $this->findByExternalId($company, $validated['external_id'])) {
@@ -104,6 +105,10 @@ class InvoiceApiController extends Controller
                 items: $lines,
                 externalId: $validated['external_id'],
                 channel: 'api',
+                currency: $validated['currency'] ?? 'PEN',
+                exchangeRate: isset($validated['exchange_rate']) ? (float) $validated['exchange_rate'] : null,
+                paymentMethod: $validated['payment_method'] ?? 'contado',
+                installments: $validated['installments'] ?? [],
             ));
         } catch (UniqueConstraintViolationException) {
             // A concurrent request with the same external_id won the race.
@@ -165,6 +170,7 @@ class InvoiceApiController extends Controller
     {
         return Invoice::withoutGlobalScopes()
             ->where('company_id', $company->id)
+            ->where('sunat_env', $company->sunat_env)
             ->where('external_id', $externalId)
             ->first();
     }

@@ -37,7 +37,8 @@ class InvoicePdfGenerator
         if ($format === 'ticket') {
             // Thermal rolls have no fixed length: size the page to the content so nothing is cut or wasted.
             $lines = $invoice->items->sum(fn ($item) => 2 + intdiv(mb_strlen((string) $item->description), 34));
-            $height = 420 + $lines * 11 + ($invoice->doc_type === '07' ? 40 : 0) + ($invoice->operation_type === '1001' ? 40 : 0);
+            $height = 420 + $lines * 11 + ($invoice->doc_type === '07' ? 40 : 0) + ($invoice->operation_type === '1001' ? 40 : 0) + ($invoice->sunat_env !== 'prod' ? 20 : 0)
+                + ($invoice->currency !== 'PEN' ? 12 : 0) + ($invoice->payment_method === 'credito' ? 30 + count($invoice->installments ?? []) * 11 : 0);
 
             return Pdf::loadView('pdf.ticket', $data)->setPaper([0, 0, self::TICKET_WIDTH, $height])->output();
         }

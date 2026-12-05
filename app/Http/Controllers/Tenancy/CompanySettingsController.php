@@ -23,6 +23,7 @@ class CompanySettingsController extends Controller
         $usedSeriesPrefixes = $company
             ? Invoice::withoutGlobalScopes()
                 ->where('company_id', $company->id)
+                ->where('sunat_env', $company->sunat_env)
                 ->distinct()
                 ->pluck('series')
                 ->all()
@@ -130,6 +131,10 @@ class CompanySettingsController extends Controller
                 $company->fill($updateData);
                 $changed = array_keys($company->getDirty());
                 $company->save();
+
+                if (in_array('sunat_env', $changed, true)) {
+                    $this->continueNumberingIn($company);
+                }
             }
 
             if ($certContent !== null) {
@@ -143,7 +148,9 @@ class CompanySettingsController extends Controller
             $certService->seedDefaultSeries($company);
             $certService->seedDefaultCustomer($company);
 
-            foreach ($validated['series_numbers'] ?? [] as $seriesId => $startingNumber) {
+            // The form always sends the counters it was showing, which belong to the previous environment.
+            $numbers = in_array('sunat_env', $changed, true) ? [] : ($validated['series_numbers'] ?? []);
+            foreach ($numbers as $seriesId => $startingNumber) {
                 if ($startingNumber === null || $startingNumber === '') {
                     continue;
                 }
@@ -159,6 +166,7 @@ class CompanySettingsController extends Controller
 
                 $hasInvoices = Invoice::withoutGlobalScopes()
                     ->where('company_id', $company->id)
+                    ->where('sunat_env', $company->sunat_env)
                     ->where('series', $series->prefix)
                     ->exists();
 
@@ -186,5 +194,22 @@ class CompanySettingsController extends Controller
         }
 
         return redirect('/settings/company')->with('success', 'Configuración guardada.');
+    }
+
+    /**
+     * Each environment keeps its own numbering: going to production starts after the last production
+     * document (B001-1 on the first switch), not after the beta tests.
+     */
+    private function continueNumberingIn(Company $company): void
+    {
+        $series = Series::withoutGlobalScopes()->where('company_id', $company->id)->lockForUpdate()->get();
+
+        foreach ($series as $row) {
+            $row->update(['current_number' => (int) Invoice::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('sunat_env', $company->sunat_env)
+                ->where('series', $row->prefix)
+                ->max('number')]);
+        }
     }
 }

@@ -214,3 +214,37 @@ test('sends a multi-line delivery boleta and a partial "devolución por ítem" c
     expect($noteSent->outcome)->toBe(SunatSendOutcome::Accepted, "SUNAT: [{$noteSent->code}] {$noteSent->message}")
         ->and($noteCalc->total)->toBe(18.5);
 })->group('sunat-beta');
+
+/** @group sunat-beta */
+test('SUNAT FE_BETA accepts credit facturas in soles and in dollars with detraction', function () {
+    $company = makeBetaCompanyForSmokeTest();
+    $gateway = new GreenterSunatGateway;
+    $customer = ['doc_type' => '6', 'doc_number' => '20100066603', 'name' => 'CLIENTE BETA SAC'];
+    $due = fn (int $days) => now()->addDays($days)->toDateString();
+
+    // Printer sold in soles, two installments.
+    $soles = $gateway->buildAndSign($company, [
+        'doc_type' => '01', 'series' => 'F001', 'number' => 901, 'issue_date' => now()->toDateString(), 'operation_type' => '0101',
+        'currency' => 'PEN', 'subtotal' => 1000.00, 'igv' => 180.00, 'total' => 1180.00,
+        'payment' => ['net_amount' => 1180.00, 'installments' => [
+            ['number' => 1, 'amount' => 590.00, 'due_date' => $due(30)],
+            ['number' => 2, 'amount' => 590.00, 'due_date' => $due(60)],
+        ]],
+        'customer' => $customer,
+        'items' => [['unit_code' => 'NIU', 'description' => 'Impresora industrial', 'quantity' => 1, 'unit_value' => 1000.00, 'unit_price' => 1180.00, 'igv_type' => '10', 'igv_amount' => 180.00, 'line_total' => 1180.00]],
+    ]);
+    $sent = $gateway->sendSignedXml($company, '20000000001-01-F001-901', $soles->xmlContent);
+    expect($sent->outcome)->toBe(SunatSendOutcome::Accepted, "{$sent->code}: {$sent->message}");
+
+    // Repair service in dollars: US$ 300 at 3.5 = S/ 1,050, detraction S/ 126 in soles, US$ 264 owed.
+    $dollars = $gateway->buildAndSign($company, [
+        'doc_type' => '01', 'series' => 'F001', 'number' => 902, 'issue_date' => now()->toDateString(), 'operation_type' => '1001',
+        'currency' => 'USD', 'subtotal' => 254.24, 'igv' => 45.76, 'total' => 300.00,
+        'detraction' => ['code' => '020', 'percent' => 12.0, 'amount' => 126.00, 'account' => '00-000-123456'],
+        'payment' => ['net_amount' => 264.00, 'installments' => [['number' => 1, 'amount' => 264.00, 'due_date' => $due(30)]]],
+        'customer' => $customer,
+        'items' => [['unit_code' => 'ZZ', 'description' => 'Mantenimiento de impresora', 'quantity' => 1, 'unit_value' => 254.2373, 'unit_price' => 300.00, 'igv_type' => '10', 'igv_amount' => 45.76, 'line_total' => 300.00]],
+    ]);
+    $sent = $gateway->sendSignedXml($company, '20000000001-01-F001-902', $dollars->xmlContent);
+    expect($sent->outcome)->toBe(SunatSendOutcome::Accepted, "{$sent->code}: {$sent->message}");
+})->group('sunat-beta');

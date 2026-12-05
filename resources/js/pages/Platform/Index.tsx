@@ -40,12 +40,21 @@ type AttentionRow = {
     retry_count: number;
 };
 
+type HealthCheck = { key: string; label: string; status: 'ok' | 'warn' | 'fail'; detail: string };
+
+const HEALTH_STYLE: Record<HealthCheck['status'], { dot: string; text: string }> = {
+    ok: { dot: 'bg-emerald-500', text: 'Bien' },
+    warn: { dot: 'bg-amber-500', text: 'Aviso' },
+    fail: { dot: 'bg-red-600', text: 'Falla' },
+};
+
 type PendingOwner = { id: number; name: string; email: string; invited_at: string | null };
 
 type Props = {
     companies: CompanyRow[];
     attention: AttentionRow[];
     pendingOwners: PendingOwner[];
+    health: HealthCheck[];
     inviteLink?: { email: string; url: string } | null;
     totals: { companies: number; active: number; ready: number; month_count: number; month_total: number };
 };
@@ -62,7 +71,8 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
     );
 }
 
-export default function PlatformIndex({ companies, attention, pendingOwners, inviteLink, totals }: Props) {
+export default function PlatformIndex({ companies, attention, pendingOwners, inviteLink, health, totals }: Props) {
+    const failing = health.filter((check) => check.status !== 'ok').length;
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const inviteForm = useForm({ name: '', email: '' });
 
@@ -114,6 +124,30 @@ export default function PlatformIndex({ companies, attention, pendingOwners, inv
                 </div>
 
                 <FormErrors errors={errors} />
+
+                <section
+                    className={`rounded-xl border bg-white shadow-xs ${health.some((check) => check.status === 'fail') ? 'border-red-300' : 'border-slate-200'}`}
+                    aria-labelledby="health-title"
+                >
+                    <div className="border-b border-slate-200 px-4 py-3">
+                        <h2 id="health-title" className="text-sm font-semibold text-slate-900">
+                            Estado del sistema {failing === 0 ? '· todo en orden' : `· ${failing} por revisar`}
+                        </h2>
+                        <p className="text-xs text-slate-500">Lo que envía tus comprobantes a SUNAT. En consola: php artisan system:check</p>
+                    </div>
+                    <ul className="divide-y divide-slate-100">
+                        {health.map((check) => (
+                            <li key={check.key} className="flex items-start gap-3 px-4 py-2.5 text-sm">
+                                <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${HEALTH_STYLE[check.status].dot}`} aria-hidden="true" />
+                                <div className="min-w-0 flex-1">
+                                    <span className="font-medium text-slate-900">{check.label}</span>
+                                    <span className="sr-only"> ({HEALTH_STYLE[check.status].text})</span>
+                                    <p className={`text-xs ${check.status === 'fail' ? 'text-red-700' : 'text-slate-600'}`}>{check.detail}</p>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <Stat label="Comercios" value={totals.companies} hint={`${totals.active} activos`} />

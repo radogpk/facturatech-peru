@@ -116,6 +116,10 @@ export interface Invoice {
     hash_cpe: string;
     cdr_path?: string | null;
     sunat_status: string;
+    sunat_env?: 'beta' | 'prod';
+    exchange_rate?: number | null;
+    payment_method?: 'contado' | 'credito';
+    installments?: Installment[] | null;
     sunat_code?: string | null;
     sunat_message?: string | null;
     public_token: string;
@@ -129,8 +133,15 @@ export interface Invoice {
     } | null;
 }
 
+export interface Installment {
+    number?: number;
+    amount: number;
+    due_date: string;
+}
+
 export interface InvoicePrefill {
     doc_type: '01' | '03';
+    currency?: 'PEN' | 'USD';
     customer_id: number;
     quotation_id?: number | null;
     service_order_id?: number | null;

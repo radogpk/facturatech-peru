@@ -257,7 +257,7 @@ test('credit note cannot reference another credit note and factura credit note u
 
     $boleta = Invoice::where('series', 'B001')->firstOrFail();
     expect($boleta->sunat_deadline_at->format('Y-m-d H:i:s'))
-        ->toBe(now()->addDays(7)->endOfDay()->format('Y-m-d H:i:s'));
+        ->toBe(now()->addDays(5)->endOfDay()->format('Y-m-d H:i:s'));
 
     $factura->update(['sunat_status' => 'accepted']);
 

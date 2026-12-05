@@ -1,5 +1,7 @@
+import { PaymentTermsSummary } from '@/components/PaymentTermsSummary';
 import { SunatStatusBadge } from '@/components/SunatStatusBadge';
-import { formatPen } from '@/lib/tax';
+import { formatMoney, formatPen } from '@/lib/tax';
+import { Installment } from '@/types';
 import { Head } from '@inertiajs/react';
 
 interface PublicInvoiceProps {
@@ -23,6 +25,10 @@ interface PublicInvoiceProps {
         total: number;
         hash_cpe: string;
         sunat_status: string;
+        sunat_env: 'beta' | 'prod';
+        exchange_rate: number | null;
+        payment_method: 'contado' | 'credito';
+        installments: Installment[] | null;
         sunat_code: string | null;
         sunat_message: string | null;
         public_token: string;
@@ -65,6 +71,7 @@ const docLabels: Record<string, string> = {
 };
 
 export default function PublicInvoiceView({ invoice, cdrReady }: PublicInvoiceProps) {
+    const money = (amount: number | string | null | undefined) => formatMoney(amount, invoice.currency);
     return (
         <div className="min-h-screen bg-slate-100 p-4 sm:p-8">
             <Head title={`${invoice.series}-${invoice.number}`} />
@@ -86,7 +93,7 @@ export default function PublicInvoiceView({ invoice, cdrReady }: PublicInvoicePr
                             {invoice.series}-{String(invoice.number).padStart(6, '0')}
                         </div>
                         <div className="mt-1">
-                            <SunatStatusBadge status={invoice.sunat_status} />
+                            <SunatStatusBadge status={invoice.sunat_status} env={invoice.sunat_env} />
                         </div>
                     </div>
                 </div>
@@ -108,6 +115,13 @@ export default function PublicInvoiceView({ invoice, cdrReady }: PublicInvoicePr
                         )}
                     </div>
                 </div>
+
+                <PaymentTermsSummary
+                    currency={invoice.currency}
+                    exchangeRate={invoice.exchange_rate}
+                    paymentMethod={invoice.payment_method}
+                    installments={invoice.installments}
+                />
 
                 {invoice.operation_type === '1001' && (
                     <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-900">
@@ -134,8 +148,8 @@ export default function PublicInvoiceView({ invoice, cdrReady }: PublicInvoicePr
                                         <div className="text-xs text-slate-500">{item.unit_code}</div>
                                     </td>
                                     <td className="py-2 text-right">{item.quantity}</td>
-                                    <td className="py-2 text-right">{formatPen(item.unit_price)}</td>
-                                    <td className="py-2 text-right font-medium">{formatPen(item.line_total)}</td>
+                                    <td className="py-2 text-right">{money(item.unit_price)}</td>
+                                    <td className="py-2 text-right font-medium">{money(item.line_total)}</td>
                                 </tr>
                             ))}
                         </tbody>
@@ -145,15 +159,15 @@ export default function PublicInvoiceView({ invoice, cdrReady }: PublicInvoicePr
                 <div className="space-y-1 border-t border-slate-200 pt-3 text-sm">
                     <div className="flex justify-between text-slate-600">
                         <span>Subtotal</span>
-                        <span>{formatPen(invoice.subtotal)}</span>
+                        <span>{money(invoice.subtotal)}</span>
                     </div>
                     <div className="flex justify-between text-slate-600">
                         <span>IGV</span>
-                        <span>{formatPen(invoice.igv)}</span>
+                        <span>{money(invoice.igv)}</span>
                     </div>
                     <div className="flex justify-between text-base font-bold text-slate-900">
                         <span>Total ({invoice.currency})</span>
-                        <span>{formatPen(invoice.total)}</span>
+                        <span>{money(invoice.total)}</span>
                     </div>
                 </div>
 

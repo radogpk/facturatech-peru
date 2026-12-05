@@ -15,16 +15,16 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
-function deliveryInvoice(array $customer, int $itemCount = 1): Invoice
+function deliveryInvoice(array $customer, int $itemCount = 1, string $env = 'prod'): Invoice
 {
     Storage::fake('local');
-    $company = Company::factory()->create(['razon_social' => 'POLLERIA EL SABOR SAC', 'nombre_comercial' => 'El Sabor']);
+    $company = Company::factory()->create(['razon_social' => 'POLLERIA EL SABOR SAC', 'nombre_comercial' => 'El Sabor', 'sunat_env' => $env]);
     $client = Customer::withoutGlobalScopes()->create(['company_id' => $company->id, ...$customer]);
     $xmlPath = "cpe/{$company->id}/2026/12/{$company->ruc}-03-B001-1.xml";
     Storage::disk('local')->put($xmlPath, '<Invoice>xml</Invoice>');
 
     $invoice = Invoice::withoutGlobalScopes()->create([
-        'company_id' => $company->id, 'customer_id' => $client->id, 'doc_type' => '03', 'series' => 'B001', 'number' => 1,
+        'company_id' => $company->id, 'sunat_env' => $env, 'customer_id' => $client->id, 'doc_type' => '03', 'series' => 'B001', 'number' => 1,
         'issue_date' => now()->toDateString(), 'issued_at' => now(), 'sunat_deadline_at' => now()->addDays(7),
         'subtotal' => 42.37, 'igv' => 7.63, 'total' => 50.00, 'hash_cpe' => 'HASH123', 'qr_payload' => '20600123456|03|B001|1|7.63|50.00',
         'xml_path' => $xmlPath, 'sunat_status' => 'pending_send', 'next_retry_at' => now(), 'public_token' => Str::random(48),
@@ -107,6 +107,16 @@ test('no email for customers without an address or for the anonymous walk-in cus
     $walkIn = deliveryInvoice(['doc_type' => '0', 'doc_number' => '00000000', 'name' => 'CLIENTES VARIOS', 'email' => 'caja@pollerias.pe']);
     (new SendInvoiceToSunatJob($walkIn->id))->handle(acceptingGateway());
 
+    Notification::assertSentTimes(InvoiceSentToCustomer::class, 0);
+});
+
+test('test documents from SUNAT beta are never emailed to the customer', function () {
+    Notification::fake();
+    $invoice = deliveryInvoice(['doc_type' => '1', 'doc_number' => '45678912', 'name' => 'ANA TORRES', 'email' => 'ana@correo.pe'], env: 'beta');
+
+    (new SendInvoiceToSunatJob($invoice->id))->handle(acceptingGateway());
+
+    expect($invoice->fresh()->sunat_status)->toBe('accepted');
     Notification::assertSentTimes(InvoiceSentToCustomer::class, 0);
 });
 

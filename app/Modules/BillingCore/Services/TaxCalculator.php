@@ -7,8 +7,14 @@ use App\Modules\BillingCore\DTOs\TaxCalculationResult;
 
 class TaxCalculator
 {
-    /** @param InvoiceLineDto[] $lines */
-    public function calculate(string $docType, array $lines, ?string $ctaDetraccion): TaxCalculationResult
+    /** Detraction applies to facturas whose total is above this amount in soles. */
+    public const DETRACTION_THRESHOLD_PEN = 700.00;
+
+    /**
+     * @param  InvoiceLineDto[]  $lines
+     * @param  float  $exchangeRate  soles per unit of the document currency (1 for soles)
+     */
+    public function calculate(string $docType, array $lines, ?string $ctaDetraccion, float $exchangeRate = 1.0): TaxCalculationResult
     {
         $subtotal = 0.0;
         $igv = 0.0;
@@ -54,7 +60,7 @@ class TaxCalculator
             ];
         }
 
-        $appliesDetraction = $docType === '01' && $hasDetractionEligible && $total > 700.00;
+        $appliesDetraction = $docType === '01' && $hasDetractionEligible && $total * $exchangeRate > self::DETRACTION_THRESHOLD_PEN;
 
         return new TaxCalculationResult(
             subtotal: $subtotal,
@@ -63,7 +69,8 @@ class TaxCalculator
             operationType: $appliesDetraction ? '1001' : '0101',
             detractionCode: $appliesDetraction ? $detractionCode : null,
             detractionPercent: $appliesDetraction ? 12.00 : null,
-            detractionAmount: $appliesDetraction ? round($total * 0.12, 2, PHP_ROUND_HALF_UP) : null,
+            // SUNAT always takes the detraction in soles, even when the factura is in dollars.
+            detractionAmount: $appliesDetraction ? round($total * $exchangeRate * 0.12, 2, PHP_ROUND_HALF_UP) : null,
             detractionAccount: $appliesDetraction ? $ctaDetraccion : null,
             computedLines: $computedLines,
         );

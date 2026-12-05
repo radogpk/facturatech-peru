@@ -19,6 +19,8 @@ class SalesReport
         'Fecha emisión', 'Tipo CP', 'Serie', 'Número', 'Tipo doc. cliente', 'Nº doc. cliente', 'Cliente',
         'Op. gravada', 'Op. exonerada', 'Op. inafecta', 'IGV', 'Total', 'Moneda',
         'Doc. modificado', 'Motivo NC', 'Estado SUNAT', 'Código SUNAT', 'Canal',
+        // Added at the end so spreadsheets built on the earlier columns keep working.
+        'Tipo de cambio', 'Total en S/', 'Forma de pago',
     ];
 
     public function __construct(private Company $company, private CarbonImmutable $month) {}
@@ -33,6 +35,7 @@ class SalesReport
     {
         return Invoice::withoutGlobalScopes()
             ->where('company_id', $this->company->id)
+            ->where('sunat_env', $this->company->sunat_env)
             ->whereBetween('issue_date', [$this->month->toDateString(), $this->month->endOfMonth()->toDateString()])
             ->with([
                 'customer' => fn ($q) => $q->withoutGlobalScopes(),
@@ -74,6 +77,9 @@ class SalesReport
                 $invoice->sunat_status,
                 $invoice->sunat_code,
                 $invoice->channel,
+                $invoice->currency === 'PEN' ? null : $invoice->exchange_rate,
+                round($sign * $invoice->inSoles($invoice->total), 2),
+                $invoice->doc_type === '07' ? null : $invoice->payment_method,
             ];
         })->values()->all();
     }
@@ -84,12 +90,17 @@ class SalesReport
         $invoices = $this->invoices();
         $valid = $invoices->whereIn('sunat_status', self::VALID_STATUSES);
 
-        $byType = fn (string $docType) => [
-            'count' => $valid->where('doc_type', $docType)->count(),
-            'subtotal' => round($valid->where('doc_type', $docType)->sum('subtotal'), 2),
-            'igv' => round($valid->where('doc_type', $docType)->sum('igv'), 2),
-            'total' => round($valid->where('doc_type', $docType)->sum('total'), 2),
-        ];
+        // Totals are in soles: documents in dollars count at their own exchange rate.
+        $byType = function (string $docType) use ($valid) {
+            $documents = $valid->where('doc_type', $docType);
+
+            return [
+                'count' => $documents->count(),
+                'subtotal' => round($documents->sum(fn (Invoice $invoice) => $invoice->inSoles($invoice->subtotal)), 2),
+                'igv' => round($documents->sum(fn (Invoice $invoice) => $invoice->inSoles($invoice->igv)), 2),
+                'total' => round($documents->sum(fn (Invoice $invoice) => $invoice->inSoles($invoice->total)), 2),
+            ];
+        };
 
         $facturas = $byType('01');
         $boletas = $byType('03');

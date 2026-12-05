@@ -20,7 +20,7 @@ function platformInvoice(Company $company, array $attributes = []): Invoice
     );
 
     return Invoice::withoutGlobalScopes()->create(array_merge([
-        'company_id' => $company->id, 'customer_id' => $customer->id, 'doc_type' => '03', 'series' => 'B001', 'number' => $number,
+        'company_id' => $company->id, 'sunat_env' => $company->sunat_env, 'customer_id' => $customer->id, 'doc_type' => '03', 'series' => 'B001', 'number' => $number,
         'issue_date' => now()->toDateString(), 'issued_at' => now(), 'sunat_deadline_at' => now()->addDays(7),
         'subtotal' => 100, 'igv' => 18, 'total' => 118, 'hash_cpe' => 'H', 'qr_payload' => 'Q', 'xml_path' => 'x.xml',
         'sunat_status' => 'accepted', 'public_token' => 'tok'.$number.uniqid(),
@@ -43,7 +43,7 @@ test('platform panel lists every company with usage and documents needing attent
     $operator = User::factory()->create(['company_id' => $ownCompany->id]);
     $operator->forceFill(['is_platform_admin' => true])->save();
 
-    $tenant = Company::factory()->create(['razon_social' => 'POLLERIA EL SABOR SAC', 'cdt_pem_path' => 'tenants/x/cert.pem.enc']);
+    $tenant = Company::factory()->create(['razon_social' => 'POLLERIA EL SABOR SAC', 'cdt_pem_path' => 'tenants/x/cert.pem.enc', 'sunat_env' => 'prod']);
     User::factory()->count(2)->create(['company_id' => $tenant->id]);
     ApiToken::issue($tenant, 'App delivery');
     platformInvoice($tenant, ['total' => 50]);

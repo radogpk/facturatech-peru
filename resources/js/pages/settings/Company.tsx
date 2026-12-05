@@ -34,10 +34,7 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
     });
 
     useEffect(() => {
-        setData(
-            'series_numbers',
-            Object.fromEntries(company.series.map((s) => [String(s.id), String(s.current_number)])),
-        );
+        setData('series_numbers', Object.fromEntries(company.series.map((s) => [String(s.id), String(s.current_number)])));
     }, [company.series, setData]);
 
     const handleSubmit = (e: FormEvent) => {
@@ -51,9 +48,7 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
             <div className="mx-auto max-w-3xl space-y-6">
                 <div>
                     <h1 className="text-xl font-bold text-slate-900">Configuración de Empresa & Certificado CDT</h1>
-                    <p className="text-sm text-slate-600">
-                        Credenciales SUNAT SOL, entorno Beta/Producción y certificado digital (.pfx / .pem)
-                    </p>
+                    <p className="text-sm text-slate-600">Credenciales SUNAT SOL, entorno Beta/Producción y certificado digital (.pfx / .pem)</p>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -100,9 +95,7 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
                             />
                         </div>
                         <div>
-                            <label className="mb-1 block text-xs font-medium text-slate-700">
-                                Cuenta Detracción Banco de la Nación
-                            </label>
+                            <label className="mb-1 block text-xs font-medium text-slate-700">Cuenta Detracción Banco de la Nación</label>
                             <input
                                 type="text"
                                 value={data.cta_detraccion}
@@ -157,6 +150,13 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
                                 <option value="beta">FE_BETA (Homologación)</option>
                                 <option value="prod">FE_PRODUCCION</option>
                             </select>
+                            {data.sunat_env !== (company.sunat_env ?? 'beta') && (
+                                <p className="mt-1 text-xs text-amber-700">
+                                    {data.sunat_env === 'prod'
+                                        ? 'Al guardar, la numeración de producción empieza en 1. Los comprobantes de prueba se conservan marcados como "Prueba".'
+                                        : 'Al guardar, lo que emitas será de prueba (sin valor tributario) y seguirá la numeración de beta.'}
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -165,9 +165,7 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
                             <span className="font-semibold text-slate-800">Certificado Digital Tributario (CDT)</span>
                             <span
                                 className={`rounded-full px-2.5 py-0.5 font-medium ${
-                                    company.has_cdt
-                                        ? 'bg-emerald-100 text-emerald-800'
-                                        : 'bg-amber-100 text-amber-800'
+                                    company.has_cdt ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                                 }`}
                             >
                                 {company.has_cdt ? 'CDT Instalado' : 'Pendiente de instalar'}
@@ -176,9 +174,7 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
 
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div>
-                                <label className="mb-1 block text-xs font-medium text-slate-700">
-                                    Archivo .PFX / .P12 / .PEM
-                                </label>
+                                <label className="mb-1 block text-xs font-medium text-slate-700">Archivo .PFX / .P12 / .PEM</label>
                                 <input
                                     type="file"
                                     accept=".pfx,.p12,.pem"
@@ -188,9 +184,7 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
                                 {errors.cdt_file && <p className="text-xs text-red-600">{errors.cdt_file}</p>}
                             </div>
                             <div>
-                                <label className="mb-1 block text-xs font-medium text-slate-700">
-                                    Contraseña del .PFX
-                                </label>
+                                <label className="mb-1 block text-xs font-medium text-slate-700">Contraseña del .PFX</label>
                                 <input
                                     type="password"
                                     value={data.cdt_password}

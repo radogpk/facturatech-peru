@@ -39,6 +39,9 @@ class InvoiceApiResource extends JsonResource
             'document_number' => "{$invoice->series}-{$invoice->number}",
             'issue_date' => $invoice->issue_date?->toDateString(),
             'currency' => $invoice->currency,
+            'exchange_rate' => $invoice->exchange_rate,
+            'payment_method' => $invoice->payment_method,
+            'installments' => $invoice->installments ?? [],
             'subtotal' => $invoice->subtotal,
             'igv' => $invoice->igv,
             'total' => $invoice->total,
@@ -60,6 +63,7 @@ class InvoiceApiResource extends JsonResource
             ])->values()->all(),
             'sunat' => [
                 'status' => $invoice->sunat_status,
+                'environment' => $invoice->sunat_env,
                 'code' => $invoice->sunat_code,
                 'message' => $invoice->sunat_message,
                 'is_final' => in_array($invoice->sunat_status, ['accepted', 'accepted_with_obs', 'rejected', 'failed_permanent'], true),

@@ -12,6 +12,7 @@ class QuotationToInvoiceMapper
 
         return [
             'doc_type' => $docType,
+            'currency' => $quotation->currency ?? 'PEN',
             'customer_id' => $quotation->customer_id,
             'quotation_id' => $quotation->id,
             'service_order_id' => $quotation->service_order_id,

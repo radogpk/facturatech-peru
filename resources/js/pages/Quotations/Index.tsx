@@ -1,5 +1,5 @@
 import AppLayout from '@/layouts/AppLayout';
-import { formatPen } from '@/lib/tax';
+import { formatMoney } from '@/lib/tax';
 import { Quotation } from '@/types';
 import { Head, Link } from '@inertiajs/react';
 
@@ -56,7 +56,7 @@ export default function QuotationsIndex({ quotations }: { quotations: Quotation[
 
                                         <div className="flex flex-wrap items-center gap-2">
                                             <span className="mr-2 text-sm font-bold text-slate-900">
-                                                {formatPen(quotation.total)}
+                                                {formatMoney(quotation.total, quotation.currency)}
                                             </span>
                                             <a
                                                 href={`/q/${quotation.public_token}/pdf`}

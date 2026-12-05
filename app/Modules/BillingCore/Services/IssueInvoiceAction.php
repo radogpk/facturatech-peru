@@ -13,8 +13,10 @@ use App\Models\Series;
 use App\Models\ServiceOrder;
 use App\Modules\BillingCore\DTOs\InvoiceInputDto;
 use App\Modules\BillingCore\DTOs\InvoiceLineDto;
+use App\Modules\BillingCore\DTOs\TaxCalculationResult;
 use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
 use App\Support\CpeStorage;
+use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -25,6 +27,21 @@ class IssueInvoiceAction
 
     /** Credit notes in these statuses never reached SUNAT as valid, so another one may be issued. */
     public const VOID_STATUSES = CreditNoteBalance::VOID_STATUSES;
+
+    public const MAX_INSTALLMENTS = 36;
+
+    /** Request rules for currency and payment terms, shared by the web form and the API. */
+    public static function paymentRules(): array
+    {
+        return [
+            'currency' => ['nullable', 'in:PEN,USD'],
+            'exchange_rate' => ['nullable', 'required_if:currency,USD', 'numeric', 'min:2', 'max:10'],
+            'payment_method' => ['nullable', 'in:contado,credito'],
+            'installments' => ['nullable', 'required_if:payment_method,credito', 'array', 'max:'.self::MAX_INSTALLMENTS],
+            'installments.*.amount' => ['required', 'numeric', 'min:0.01'],
+            'installments.*.due_date' => ['required', 'date_format:Y-m-d'],
+        ];
+    }
 
     public function __construct(
         private TaxCalculator $calculator,
@@ -86,7 +103,67 @@ class IssueInvoiceAction
             creditNoteReasonDesc: $reasonDesc,
             externalId: $externalId,
             channel: $channel,
+            currency: $original->currency,
+            exchangeRate: $original->exchange_rate,
         ));
+    }
+
+    /**
+     * A credit sale lists every installment with its due date. SUNAT checks that they add up to the
+     * amount the customer still owes: the total minus the detraction, which the customer deposits to
+     * the Banco de la Nación instead of paying it to the seller.
+     *
+     * @return list<array{number: int, amount: float, due_date: string}> empty for a cash sale
+     */
+    private function validatedInstallments(InvoiceInputDto $input, TaxCalculationResult $calc): array
+    {
+        if ($input->paymentMethod === 'contado' || $input->docType === '07') {
+            return [];
+        }
+        if ($input->paymentMethod !== 'credito') {
+            throw ValidationException::withMessages(['payment_method' => 'La forma de pago debe ser contado o crédito.']);
+        }
+        if ($input->docType !== '01') {
+            throw ValidationException::withMessages(['payment_method' => 'Las ventas al crédito se emiten con Factura.']);
+        }
+
+        $rows = array_values($input->installments);
+        if ($rows === [] || count($rows) > self::MAX_INSTALLMENTS) {
+            throw ValidationException::withMessages(['installments' => 'Indica entre 1 y '.self::MAX_INSTALLMENTS.' cuotas con su monto y fecha de pago.']);
+        }
+
+        $today = now()->toDateString();
+        $installments = [];
+        foreach ($rows as $index => $row) {
+            $amount = round((float) ($row['amount'] ?? 0), 2);
+            $dueDate = (string) ($row['due_date'] ?? '');
+            $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $dueDate);
+            if ($amount <= 0 || $parsed === false || $parsed->format('Y-m-d') !== $dueDate) {
+                throw ValidationException::withMessages(['installments' => 'La cuota '.($index + 1).' necesita un monto mayor a cero y una fecha válida.']);
+            }
+            if ($dueDate <= $today) {
+                throw ValidationException::withMessages(['installments' => 'La cuota '.($index + 1).' debe vencer después de hoy.']);
+            }
+            $installments[] = ['amount' => $amount, 'due_date' => $dueDate];
+        }
+
+        usort($installments, fn (array $a, array $b) => strcmp($a['due_date'], $b['due_date']));
+
+        $detraction = $calc->operationType === '1001' ? round($calc->total * 0.12, 2) : 0.0;
+        $owed = round($calc->total - $detraction, 2);
+        $sum = round(array_sum(array_column($installments, 'amount')), 2);
+        if (abs($sum - $owed) > 0.009) {
+            throw ValidationException::withMessages([
+                'installments' => sprintf(
+                    'Las cuotas suman %s, pero deben sumar %s: el total%s.',
+                    number_format($sum, 2),
+                    number_format($owed, 2),
+                    $detraction > 0 ? ' menos la detracción del 12%' : ' del comprobante',
+                ),
+            ]);
+        }
+
+        return array_map(fn (array $row, int $i) => ['number' => $i + 1, ...$row], $installments, array_keys($installments));
     }
 
     private function assertWithinCreditBalance(Invoice $original, InvoiceInputDto $input): void
@@ -139,9 +216,19 @@ class IssueInvoiceAction
             throw ValidationException::withMessages(['customer_id' => 'La Factura requiere un cliente con RUC (tipo 6).']);
         }
 
-        $calc = $this->calculator->calculate($input->docType, $input->items, $company->cta_detraccion);
+        $currency = $input->currency;
+        if (! array_key_exists($currency, Invoice::CURRENCY_SYMBOLS)) {
+            throw ValidationException::withMessages(['currency' => 'Moneda no soportada: emite en soles (PEN) o dólares (USD).']);
+        }
+        $exchangeRate = $currency === 'PEN' ? null : $input->exchangeRate;
+        if ($currency !== 'PEN' && ($exchangeRate === null || $exchangeRate < 2 || $exchangeRate > 10)) {
+            throw ValidationException::withMessages(['exchange_rate' => 'Indica el tipo de cambio del día (soles por dólar) para emitir en dólares.']);
+        }
 
-        if ($input->docType === '03' && $calc->total > 700.00 && $customer->doc_type === '0') {
+        $calc = $this->calculator->calculate($input->docType, $input->items, $company->cta_detraccion, $exchangeRate ?? 1.0);
+        $installments = $this->validatedInstallments($input, $calc);
+
+        if ($input->docType === '03' && $calc->total * ($exchangeRate ?? 1.0) > 700.00 && $customer->doc_type === '0') {
             throw ValidationException::withMessages(['customer_id' => 'Para Boletas mayores a S/ 700.00 el cliente debe tener DNI, RUC u otro documento.']);
         }
 
@@ -218,10 +305,22 @@ class IssueInvoiceAction
                 ]);
             }
 
+            if ($relatedInvoice->currency !== $currency) {
+                throw ValidationException::withMessages(['related_invoice_id' => 'La Nota de Crédito debe emitirse en la misma moneda que el comprobante original.']);
+            }
+
+            if ($relatedInvoice->sunat_env !== $company->sunat_env) {
+                throw ValidationException::withMessages([
+                    'related_invoice_id' => $relatedInvoice->sunat_env === 'beta'
+                        ? 'Ese comprobante es de prueba (beta): no se le puede emitir una Nota de Crédito en producción.'
+                        : 'Ese comprobante es de producción: cambia la empresa a producción para emitirle una Nota de Crédito.',
+                ]);
+            }
+
             $targetSeriesPrefix = $relatedInvoice->doc_type === '01' ? 'FC01' : 'BC01';
         }
 
-        $invoice = DB::transaction(function () use ($company, $customer, $input, $calc, $relatedInvoice, $targetSeriesPrefix) {
+        $invoice = DB::transaction(function () use ($company, $customer, $input, $calc, $relatedInvoice, $targetSeriesPrefix, $currency, $exchangeRate, $installments) {
             if ($relatedInvoice !== null) {
                 // Lock the original document so two concurrent requests cannot both pass the balance check.
                 Invoice::withoutGlobalScopes()->whereKey($relatedInvoice->id)->lockForUpdate()->first();
@@ -240,10 +339,17 @@ class IssueInvoiceAction
 
             $now = now();
             $issueDate = $now->toDateString();
-            $deadlineDays = ($input->docType === '03' || ($relatedInvoice && $relatedInvoice->doc_type === '03')) ? 7 : 3;
+            // SUNAT windows for documents sent one by one: facturas 3 calendar days after the issue date;
+            // boletas 5 (the 7-day window only applies to the daily summary, which this system does not use).
+            $deadlineDays = ($input->docType === '03' || ($relatedInvoice && $relatedInvoice->doc_type === '03')) ? 5 : 3;
             $deadlineAt = $now->copy()->addDays($deadlineDays)->endOfDay();
 
             $buildResult = $this->gateway->buildAndSign($company, [
+                'currency' => $currency,
+                'payment' => $installments === [] ? null : [
+                    'net_amount' => round(array_sum(array_column($installments, 'amount')), 2),
+                    'installments' => $installments,
+                ],
                 'doc_type' => $input->docType,
                 'series' => $series->prefix,
                 'number' => $nextNumber,
@@ -270,9 +376,11 @@ class IssueInvoiceAction
                 'items' => $calc->computedLines,
             ]);
 
+            // Beta documents live apart so a test B001-1 never overwrites the real B001-1.
             $xmlPath = sprintf(
-                'cpe/%d/%s/%s/%s-%s-%s-%d.xml',
+                'cpe/%d/%s%s/%s/%s-%s-%s-%d.xml',
                 $company->id,
+                $company->sunat_env === 'prod' ? '' : 'beta/',
                 $now->format('Y'),
                 $now->format('m'),
                 $company->ruc,
@@ -284,6 +392,7 @@ class IssueInvoiceAction
 
             $invoice = Invoice::withoutGlobalScopes()->create([
                 'company_id' => $company->id,
+                'sunat_env' => $company->sunat_env,
                 'external_id' => $input->externalId,
                 'channel' => $input->channel,
                 'customer_id' => $customer->id,
@@ -295,7 +404,10 @@ class IssueInvoiceAction
                 'issue_date' => $issueDate,
                 'issued_at' => $now,
                 'sunat_deadline_at' => $deadlineAt,
-                'currency' => 'PEN',
+                'currency' => $currency,
+                'exchange_rate' => $exchangeRate,
+                'payment_method' => $installments === [] ? 'contado' : 'credito',
+                'installments' => $installments === [] ? null : $installments,
                 'operation_type' => $calc->operationType,
                 'detraction_code' => $calc->detractionCode,
                 'detraction_percent' => $calc->detractionPercent,
@@ -329,7 +441,7 @@ class IssueInvoiceAction
 
         AuditLog::record(
             $invoice->doc_type === '07' ? 'credit_note.issued' : 'invoice.issued',
-            sprintf('Emitió %s %s-%d por S/ %s', self::DOC_LABELS[$invoice->doc_type] ?? $invoice->doc_type, $invoice->series, $invoice->number, number_format((float) $invoice->total, 2)),
+            sprintf('Emitió %s %s-%d por %s', self::DOC_LABELS[$invoice->doc_type] ?? $invoice->doc_type, $invoice->series, $invoice->number, $invoice->money($invoice->total)),
             $invoice,
             array_filter([
                 'channel' => $invoice->channel,

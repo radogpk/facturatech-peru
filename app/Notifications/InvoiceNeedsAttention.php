@@ -34,8 +34,8 @@ class InvoiceNeedsAttention extends Notification implements ShouldQueue
                 : "El comprobante {$number} no llegó a SUNAT dentro del plazo")
             ->greeting('Hola,')
             ->line($rejected
-                ? "SUNAT rechazó el comprobante {$number} por S/ ".number_format((float) $invoice->total, 2).'.'
-                : "No pudimos enviar el comprobante {$number} por S/ ".number_format((float) $invoice->total, 2).' antes de que venciera el plazo de SUNAT.');
+                ? "SUNAT rechazó el comprobante {$number} por ".$invoice->money($invoice->total).'.'
+                : "No pudimos enviar el comprobante {$number} por ".$invoice->money($invoice->total).' antes de que venciera el plazo de SUNAT.');
 
         if ($invoice->sunat_message) {
             $mail->line('Respuesta de SUNAT: '.($invoice->sunat_code ? "[{$invoice->sunat_code}] " : '').$invoice->sunat_message);

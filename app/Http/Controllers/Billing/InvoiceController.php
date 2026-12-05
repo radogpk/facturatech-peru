@@ -12,6 +12,7 @@ use App\Modules\BillingCore\DTOs\InvoiceInputDto;
 use App\Modules\BillingCore\DTOs\InvoiceLineDto;
 use App\Modules\BillingCore\Services\CreditNoteBalance;
 use App\Modules\BillingCore\Services\IssueInvoiceAction;
+use App\Support\ExchangeRate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -33,6 +34,8 @@ class InvoiceController extends Controller
             'customers' => Customer::orderBy('name')->get(),
             'items' => Item::where('is_active', true)->orderBy('name')->get(),
             'prefill' => $request->session()->get('prefill'),
+            // Loaded after the page shows: SUNAT can be slow, and the user may type the rate anyway.
+            'exchangeRate' => Inertia::defer(fn () => ExchangeRate::today()),
         ]);
     }
 
@@ -53,6 +56,7 @@ class InvoiceController extends Controller
             'items.*.igv_type' => ['required', 'in:10,20,30'],
             'items.*.is_detraction_eligible' => ['boolean'],
             'items.*.detraction_code' => ['nullable', 'string', 'max:4'],
+            ...IssueInvoiceAction::paymentRules(),
         ]);
 
         $lines = array_map(fn ($row) => new InvoiceLineDto(
@@ -72,6 +76,10 @@ class InvoiceController extends Controller
             items: $lines,
             quotationId: $validated['quotation_id'] ?? null,
             serviceOrderId: $validated['service_order_id'] ?? null,
+            currency: $validated['currency'] ?? 'PEN',
+            exchangeRate: isset($validated['exchange_rate']) ? (float) $validated['exchange_rate'] : null,
+            paymentMethod: $validated['payment_method'] ?? 'contado',
+            installments: $validated['installments'] ?? [],
         ));
 
         return redirect("/invoices/{$invoice->id}")->with('success', 'Comprobante emitido.');

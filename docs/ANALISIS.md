@@ -69,7 +69,9 @@ Los límites ya se configuran por comercio en `/platform`.
 | La cookie de sesión no estaba marcada como solo HTTPS en producción. | Medio | **Corregido** en `render.yaml` (`SESSION_SECURE_COOKIE=true`). |
 | El XML firmado se guarda antes de confirmar la transacción: si esta falla, queda un archivo huérfano que se sobrescribe con el siguiente número. | Bajo | Aceptado: no afecta la numeración ni la validez. |
 | Montos guardados como `float` en el modelo (redondeados a 2 decimales al calcular). | Bajo | Pendiente: migrar a `decimal` cuando se agregue la moneda USD. |
-| El plazo de las boletas enviadas una por una está fijado en 7 días. Para el envío individual vía OSE, SUNAT indica 5 días. | Por confirmar | Validar con un contador si aplica 5 o 7 días a SEE del contribuyente antes de producción. Hoy el sistema deja de reintentar al vencer el plazo. |
+| El plazo de las boletas enviadas una por una estaba fijado en 7 días, pero los 7 días son solo para el resumen diario; SUNAT indica 5 días para el envío individual. | Alto | **Corregido**: 5 días calendario para boletas y sus notas, y 3 para facturas. Las alertas llegan 24 h antes. |
+| Los comprobantes no guardaban el entorno en que se emitieron. Las pruebas de beta consumían la numeración de producción y contaban en cuota y ventas, y una prueba aún en cola al pasar a producción se habría enviado a SUNAT real. | Alto | **Corregido**: cada comprobante guarda su entorno (inmutable). Hay numeración, rutas de XML/CDR e `external_id` separados por entorno, las pruebas se envían siempre a beta, se marcan "Prueba / sin valor tributario" y no se cuentan ni se envían por correo. |
+| Supabase Free no tiene copias de seguridad y el plan gratuito de Render duerme sin avisar, deteniendo la cola de SUNAT. | Alto | **Mitigado**: respaldo diario cifrado con restauración probada (`backup:run` / `backup:restore`), señal del programador cada minuto y **Estado del sistema** en `/platform` y `system:check`. |
 
 ## 5. Hoja de ruta sugerida
 

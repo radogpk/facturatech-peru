@@ -41,6 +41,7 @@ class Company extends Model
     {
         return Invoice::withoutGlobalScopes()
             ->where('company_id', $this->id)
+            ->where('sunat_env', 'prod') // beta tests do not use up the plan
             ->whereIn('doc_type', ['01', '03'])
             ->where('issued_at', '>=', now()->startOfMonth())
             ->count();

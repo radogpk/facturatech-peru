@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Company;
 use App\Models\Invoice;
 use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
 use App\Modules\SunatGateway\DTOs\SunatSendResult;
@@ -42,7 +43,7 @@ class SendInvoiceToSunatJob implements ShouldQueue
             $invoice->sunat_status = 'recovering_cdr';
             $invoice->syncOriginalAttribute('sunat_status');
 
-            $result = $gateway->consultCdr($invoice->company, $invoice->doc_type, $invoice->series, $invoice->number);
+            $result = $gateway->consultCdr($this->issuingCompany($invoice), $invoice->doc_type, $invoice->series, $invoice->number);
             $this->applyOutcome($invoice, $result, isCdrRecovery: true);
 
             return;
@@ -73,7 +74,7 @@ class SendInvoiceToSunatJob implements ShouldQueue
         }
 
         $baseName = pathinfo($invoice->xml_path, PATHINFO_FILENAME);
-        $result = $gateway->sendSignedXml($invoice->company, $baseName, $xmlContent);
+        $result = $gateway->sendSignedXml($this->issuingCompany($invoice), $baseName, $xmlContent);
 
         if ($result->outcome === SunatSendOutcome::AlreadyExists1033) {
             $invoice->update([
@@ -81,7 +82,7 @@ class SendInvoiceToSunatJob implements ShouldQueue
                 'sunat_code' => '1033',
                 'sunat_message' => $result->message,
             ]);
-            $cdrResult = $gateway->consultCdr($invoice->company, $invoice->doc_type, $invoice->series, $invoice->number);
+            $cdrResult = $gateway->consultCdr($this->issuingCompany($invoice), $invoice->doc_type, $invoice->series, $invoice->number);
             $this->applyOutcome($invoice, $cdrResult, isCdrRecovery: true);
 
             return;
@@ -90,21 +91,22 @@ class SendInvoiceToSunatJob implements ShouldQueue
         $this->applyOutcome($invoice, $result, isCdrRecovery: false);
     }
 
+    /**
+     * The company as it was when the document was issued: a test document still queued when the company
+     * switches to production goes to SUNAT beta, never to production. The copy is never saved.
+     */
+    private function issuingCompany(Invoice $invoice): Company
+    {
+        return (clone $invoice->company)->forceFill(['sunat_env' => $invoice->sunat_env]);
+    }
+
     private function applyOutcome(Invoice $invoice, SunatSendResult $result, bool $isCdrRecovery): void
     {
         if (in_array($result->outcome, [SunatSendOutcome::Accepted, SunatSendOutcome::AcceptedWithObs], true)) {
             $cdrPath = null;
             if ($result->cdrZip !== null) {
-                $cdrPath = sprintf(
-                    'cpe/%d/%s/%s/R-%s-%s-%s-%d.zip',
-                    $invoice->company_id,
-                    $invoice->issued_at->format('Y'),
-                    $invoice->issued_at->format('m'),
-                    $invoice->company->ruc,
-                    $invoice->doc_type,
-                    $invoice->series,
-                    $invoice->number
-                );
+                // Next to the signed XML: R-<same name>.zip, as SUNAT names it.
+                $cdrPath = dirname($invoice->xml_path).'/R-'.pathinfo($invoice->xml_path, PATHINFO_FILENAME).'.zip';
                 CpeStorage::disk()->put($cdrPath, $result->cdrZip);
             }
 
@@ -177,7 +179,8 @@ class SendInvoiceToSunatJob implements ShouldQueue
         $customer = $invoice->customer()->withoutGlobalScopes()->first();
         $email = $customer?->email;
 
-        if ($customer === null || $customer->doc_type === '0' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        // Test documents from SUNAT beta never reach real customers.
+        if ($invoice->sunat_env !== 'prod' || $customer === null || $customer->doc_type === '0' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return;
         }
 

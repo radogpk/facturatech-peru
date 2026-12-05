@@ -1,7 +1,7 @@
 import { CustomerLookupField } from '@/components/CustomerLookupField';
 import { FormErrors } from '@/components/FormErrors';
 import AppLayout from '@/layouts/AppLayout';
-import { calculateLiveTaxes, formatPen } from '@/lib/tax';
+import { calculateLiveTaxes, formatMoney, formatPen } from '@/lib/tax';
 import { Customer, InvoiceItem, Item } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
 import { FormEvent, useMemo, useState } from 'react';
@@ -25,6 +25,7 @@ type QuotationFormData = {
     customer_id: number | '';
     service_order_id: number | null;
     valid_until: string;
+    currency: 'PEN' | 'USD';
     notes: string;
     items: InvoiceItem[];
 };
@@ -40,12 +41,7 @@ const emptyLine = (): InvoiceItem => ({
     detraction_code: null,
 });
 
-export default function QuotationsCreate({
-    customers,
-    items,
-    serviceOrderId = null,
-    prefillOrder = null,
-}: QuotationsCreateProps) {
+export default function QuotationsCreate({ customers, items, serviceOrderId = null, prefillOrder = null }: QuotationsCreateProps) {
     const [selectedCatalogItemId, setSelectedCatalogItemId] = useState('');
     const defaultValidUntil = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
 
@@ -68,6 +64,7 @@ export default function QuotationsCreate({
         customer_id: prefillOrder ? prefillOrder.customer_id : '',
         service_order_id: prefillOrder ? prefillOrder.id : serviceOrderId,
         valid_until: defaultValidUntil,
+        currency: 'PEN',
         notes: '',
         items: initialItems,
     });
@@ -89,8 +86,7 @@ export default function QuotationsCreate({
             is_detraction_eligible: Boolean(catalogItem.is_detraction_eligible),
             detraction_code: catalogItem.detraction_code ?? null,
         };
-        const replaceFirstEmpty =
-            data.items.length === 1 && !data.items[0].description && Number(data.items[0].unit_price) === 0;
+        const replaceFirstEmpty = data.items.length === 1 && !data.items[0].description && Number(data.items[0].unit_price) === 0;
         setData('items', replaceFirstEmpty ? [nextLine] : [...data.items, nextLine]);
         setSelectedCatalogItemId('');
     };
@@ -154,6 +150,25 @@ export default function QuotationsCreate({
                             />
                         </div>
                         <div>
+                            <label htmlFor="quotation_currency" className="mb-1 block text-sm font-medium text-slate-700">
+                                Moneda
+                            </label>
+                            <select
+                                id="quotation_currency"
+                                value={data.currency}
+                                onChange={(e) => setData('currency', e.target.value as 'PEN' | 'USD')}
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                            >
+                                <option value="PEN">Soles (S/)</option>
+                                <option value="USD">Dólares (US$)</option>
+                            </select>
+                            {data.currency === 'USD' && (
+                                <p className="mt-1 text-xs text-amber-700">
+                                    Los precios del catálogo están en soles: escribe los precios en dólares.
+                                </p>
+                            )}
+                        </div>
+                        <div>
                             <label className="mb-1 block text-sm font-medium text-slate-700">Notas / Garantía</label>
                             <input
                                 type="text"
@@ -209,9 +224,7 @@ export default function QuotationsCreate({
                                     <div className="sm:col-span-2">
                                         <select
                                             value={line.unit_code}
-                                            onChange={(e) =>
-                                                updateLine(index, { unit_code: e.target.value as 'NIU' | 'ZZ' })
-                                            }
+                                            onChange={(e) => updateLine(index, { unit_code: e.target.value as 'NIU' | 'ZZ' })}
                                             className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
                                         >
                                             <option value="NIU">NIU</option>
@@ -244,9 +257,7 @@ export default function QuotationsCreate({
                                 <div className="flex items-center justify-between text-xs">
                                     <select
                                         value={line.igv_type}
-                                        onChange={(e) =>
-                                            updateLine(index, { igv_type: e.target.value as '10' | '20' | '30' })
-                                        }
+                                        onChange={(e) => updateLine(index, { igv_type: e.target.value as '10' | '20' | '30' })}
                                         className="rounded-md border border-slate-300 bg-white px-2 py-1"
                                     >
                                         <option value="10">Gravado 18%</option>
@@ -254,11 +265,7 @@ export default function QuotationsCreate({
                                         <option value="30">Inafecto</option>
                                     </select>
                                     {data.items.length > 1 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => removeLine(index)}
-                                            className="font-medium text-red-600 hover:underline"
-                                        >
+                                        <button type="button" onClick={() => removeLine(index)} className="font-medium text-red-600 hover:underline">
                                             Quitar
                                         </button>
                                     )}
@@ -277,7 +284,7 @@ export default function QuotationsCreate({
                         </button>
                         <div className="text-right text-sm">
                             <span className="text-slate-600">Total estimado: </span>
-                            <span className="font-bold text-slate-900">{formatPen(summary.total)}</span>
+                            <span className="font-bold text-slate-900">{formatMoney(summary.total, data.currency)}</span>
                         </div>
                     </div>
                 </div>

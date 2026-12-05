@@ -1,6 +1,6 @@
 import { SunatStatusBadge } from '@/components/SunatStatusBadge';
 import AppLayout from '@/layouts/AppLayout';
-import { formatPen } from '@/lib/tax';
+import { formatMoney } from '@/lib/tax';
 import { Invoice } from '@/types';
 import { Head, Link } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
@@ -30,10 +30,7 @@ export default function InvoicesIndex({ invoices }: { invoices: Invoice[] }) {
             if (statusFilter === 'accepted' && !['accepted', 'accepted_with_obs'].includes(inv.sunat_status)) {
                 return false;
             }
-            if (
-                statusFilter === 'queued' &&
-                !['pending_send', 'sending', 'pending_cdr_recovery', 'recovering_cdr'].includes(inv.sunat_status)
-            ) {
+            if (statusFilter === 'queued' && !['pending_send', 'sending', 'pending_cdr_recovery', 'recovering_cdr'].includes(inv.sunat_status)) {
                 return false;
             }
             if (
@@ -108,14 +105,11 @@ export default function InvoicesIndex({ invoices }: { invoices: Invoice[] }) {
                                 >
                                     <div className="space-y-1">
                                         <div className="flex flex-wrap items-center gap-2">
-                                            <Link
-                                                href={`/invoices/${invoice.id}`}
-                                                className="font-semibold text-slate-900 hover:underline"
-                                            >
+                                            <Link href={`/invoices/${invoice.id}`} className="font-semibold text-slate-900 hover:underline">
                                                 {docTypeLabel[invoice.doc_type] ?? invoice.doc_type} {invoice.series}-
                                                 {String(invoice.number).padStart(6, '0')}
                                             </Link>
-                                            <SunatStatusBadge status={invoice.sunat_status} />
+                                            <SunatStatusBadge status={invoice.sunat_status} env={invoice.sunat_env} />
                                             {invoice.operation_type === '1001' && (
                                                 <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
                                                     Detracción 12%
@@ -123,15 +117,12 @@ export default function InvoicesIndex({ invoices }: { invoices: Invoice[] }) {
                                             )}
                                         </div>
                                         <div className="text-xs text-slate-600">
-                                            {invoice.customer?.name} ({invoice.customer?.doc_number}) ·{' '}
-                                            {invoice.issue_date}
+                                            {invoice.customer?.name} ({invoice.customer?.doc_number}) · {invoice.issue_date}
                                         </div>
                                     </div>
 
                                     <div className="flex items-center justify-between gap-4 sm:justify-end">
-                                        <span className="text-sm font-bold text-slate-900">
-                                            {formatPen(invoice.total)}
-                                        </span>
+                                        <span className="text-sm font-bold text-slate-900">{formatMoney(invoice.total, invoice.currency)}</span>
                                         <Link
                                             href={`/invoices/${invoice.id}`}
                                             className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
