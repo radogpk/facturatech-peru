@@ -64,6 +64,10 @@ Respuesta `201`:
     "doc_type": "03", "series": "B001", "number": 57, "document_number": "B001-57",
     "issue_date": "2026-12-04", "currency": "PEN", "subtotal": 35.59, "igv": 6.41, "total": 42.0,
     "customer": { "doc_type": "1", "doc_number": "45678912", "name": "Ana Torres" },
+    "items": [
+      { "line_id": 311, "description": "Pollo a la brasa 1/4", "unit_code": "NIU", "quantity": 2, "unit_price": 18.5, "igv_type": "10", "line_total": 37.0, "source_line_id": null },
+      { "line_id": 312, "description": "Costo de envío", "unit_code": "ZZ", "quantity": 1, "unit_price": 5.0, "igv_type": "10", "line_total": 5.0, "source_line_id": null }
+    ],
     "sunat": { "status": "pending_send", "code": null, "message": null, "is_final": false },
     "links": { "public": "https://.../p/<token>", "pdf": "https://.../p/<token>/pdf", "xml": "https://.../p/<token>/xml", "cdr": null }
   }
@@ -74,13 +78,26 @@ Respuesta `201`:
 Consulta un comprobante o lista (paginada, `per_page` máx. 100; filtros `external_id`, `status`).
 
 ### `POST /invoices/{id}/credit-notes`
-Anula el comprobante completo con una Nota de Crédito. Solo si SUNAT ya aceptó el original y no tiene otra nota activa.
+Emite una Nota de Crédito sobre una factura o boleta que SUNAT ya aceptó.
+
+**Anulación total** (motivos `01` anulación, `02` error en RUC, `03` error en descripción, `06` devolución total). Solo si el comprobante no tiene otra nota activa:
 
 ```json
 { "external_id": "PED-000123-NC", "reason_code": "01", "reason_desc": "ANULACION DE LA OPERACION" }
 ```
 
-Motivos: `01` anulación, `02` error en RUC, `03` error en descripción, `06` devolución total, `07` devolución por ítem.
+**Devolución parcial** (motivo `07` devolución por ítem). Indica cuánto se devuelve de cada línea usando `items[].line_id` de la respuesta del comprobante. Puedes emitir varias devoluciones mientras quede cantidad pendiente en cada línea; la API rechaza (422) lo que exceda lo vendido:
+
+```json
+{
+  "external_id": "PED-000123-DEV1",
+  "reason_code": "07",
+  "reason_desc": "DEVOLUCION POR ITEM",
+  "items": [{ "line_id": 311, "quantity": 1 }]
+}
+```
+
+Después de una devolución parcial ya no se puede anular el total: devuelve lo pendiente con más notas `07`.
 
 ## Estados SUNAT (`sunat.status`)
 
@@ -125,5 +142,5 @@ function isValidSignature(rawBody, header, secret) {
 | 403 | Empresa suspendida: no puede emitir (las consultas `GET` siguen funcionando). |
 | 404 | El comprobante no existe o es de otra empresa. |
 | 409 | La empresa aún no configuró certificado digital o usuario SOL. |
-| 422 | Datos inválidos: `{ "message": "...", "errors": { "campo": ["..."] } }`. |
+| 422 | Datos inválidos: `{ "message": "...", "errors": { "campo": ["..."] } }`. Si `errors.plan` aparece, el comercio llegó al límite mensual de su plan (las notas de crédito siempre se permiten). |
 | 429 | Demasiadas solicitudes. |

@@ -30,10 +30,11 @@ class PlatformController extends Controller
         $invoiceStats = DB::table('invoices')
             ->selectRaw("company_id,
                 SUM(CASE WHEN issued_at >= ? THEN 1 ELSE 0 END) AS month_count,
+                SUM(CASE WHEN issued_at >= ? AND doc_type IN ('01','03') THEN 1 ELSE 0 END) AS month_billable,
                 SUM(CASE WHEN issued_at >= ? AND doc_type IN ('01','03') THEN total ELSE 0 END) AS month_total,
                 SUM(CASE WHEN sunat_status IN ({$pending}) THEN 1 ELSE 0 END) AS pending_count,
                 SUM(CASE WHEN sunat_status IN ({$problem}) THEN 1 ELSE 0 END) AS problem_count,
-                MAX(issued_at) AS last_issued_at", [$monthStart, $monthStart])
+                MAX(issued_at) AS last_issued_at", [$monthStart, $monthStart, $monthStart])
             ->groupBy('company_id')
             ->get()
             ->keyBy('company_id');
@@ -62,6 +63,8 @@ class PlatformController extends Controller
                 'cdt_expires_at' => $company->cdt_expires_at?->toDateString(),
                 'cdt_expiring_soon' => (bool) ($company->cdt_expires_at && $company->cdt_expires_at->lte(now()->addDays(30))),
                 'is_active' => $company->is_active,
+                'monthly_quota' => $company->monthly_quota,
+                'month_billable' => (int) ($stats->month_billable ?? 0),
                 'suspended_reason' => $company->suspended_reason,
                 'users_count' => (int) ($userCounts[$company->id] ?? 0),
                 'active_tokens' => (int) ($tokenCounts[$company->id] ?? 0),
@@ -120,6 +123,18 @@ class PlatformController extends Controller
         ])->save();
 
         return back()->with('success', "{$company->razon_social} fue suspendida. Sus comprobantes ya emitidos se siguen enviando a SUNAT.");
+    }
+
+    public function updateQuota(Request $request, int $id): RedirectResponse
+    {
+        $validated = $request->validate(['monthly_quota' => ['nullable', 'integer', 'min:1', 'max:1000000']]);
+        $company = Company::findOrFail($id);
+
+        $company->forceFill(['monthly_quota' => $validated['monthly_quota'] ?? null])->save();
+
+        return back()->with('success', $company->monthly_quota
+            ? "Plan de {$company->razon_social}: {$company->monthly_quota} comprobantes al mes."
+            : "Plan de {$company->razon_social}: sin límite.");
     }
 
     public function reactivate(int $id): RedirectResponse

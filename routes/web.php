@@ -7,10 +7,12 @@ use App\Http\Controllers\Catalog\ItemController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Platform\PlatformController;
 use App\Http\Controllers\PublicDocumentController;
+use App\Http\Controllers\Reports\SalesReportController;
 use App\Http\Controllers\ServiceDesk\QuotationController;
 use App\Http\Controllers\ServiceDesk\ServiceOrderController;
 use App\Http\Controllers\Tenancy\CompanySettingsController;
 use App\Http\Controllers\Tenancy\IntegrationSettingsController;
+use App\Http\Controllers\Tenancy\TeamController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -57,6 +59,14 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/quotations', [QuotationController::class, 'store'])->name('quotations.store');
         Route::get('/quotations/{quotation}/convert', [QuotationController::class, 'convert'])->name('quotations.convert');
 
+        Route::get('/reports/sales', [SalesReportController::class, 'show'])->name('reports.sales');
+        Route::get('/reports/sales/export', [SalesReportController::class, 'export'])->name('reports.sales.export');
+
+        Route::get('/settings/team', [TeamController::class, 'index'])->name('settings.team.index');
+        Route::post('/settings/team', [TeamController::class, 'store'])->name('settings.team.store');
+        Route::patch('/settings/team/{id}', [TeamController::class, 'update'])->whereNumber('id')->name('settings.team.update');
+        Route::delete('/settings/team/{id}', [TeamController::class, 'destroy'])->whereNumber('id')->name('settings.team.destroy');
+
         Route::get('/settings/integrations', [IntegrationSettingsController::class, 'edit'])->name('settings.integrations.edit');
         Route::post('/settings/integrations/tokens', [IntegrationSettingsController::class, 'storeToken'])->name('settings.integrations.tokens.store');
         Route::delete('/settings/integrations/tokens/{id}', [IntegrationSettingsController::class, 'revokeToken'])->whereNumber('id')->name('settings.integrations.tokens.revoke');
@@ -76,6 +86,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/', [PlatformController::class, 'index'])->name('platform.index');
         Route::post('/companies/{id}/suspend', [PlatformController::class, 'suspend'])->whereNumber('id')->name('platform.companies.suspend');
         Route::post('/companies/{id}/reactivate', [PlatformController::class, 'reactivate'])->whereNumber('id')->name('platform.companies.reactivate');
+        Route::post('/companies/{id}/quota', [PlatformController::class, 'updateQuota'])->whereNumber('id')->name('platform.companies.quota');
     });
 });
 

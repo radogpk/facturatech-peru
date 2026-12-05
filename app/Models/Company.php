@@ -26,6 +26,7 @@ class Company extends Model
             'cdt_expires_at' => 'datetime',
             'is_active' => 'boolean',
             'suspended_at' => 'datetime',
+            'monthly_quota' => 'integer',
         ];
     }
 
@@ -33,6 +34,21 @@ class Company extends Model
     public function isReadyToIssue(): bool
     {
         return ! empty($this->cdt_pem_path) && ! empty($this->sunat_sol_user);
+    }
+
+    /** Facturas and boletas issued this calendar month (credit notes never count against the plan). */
+    public function monthlyUsage(): int
+    {
+        return Invoice::withoutGlobalScopes()
+            ->where('company_id', $this->id)
+            ->whereIn('doc_type', ['01', '03'])
+            ->where('issued_at', '>=', now()->startOfMonth())
+            ->count();
+    }
+
+    public function quotaReached(): bool
+    {
+        return $this->monthly_quota !== null && $this->monthlyUsage() >= $this->monthly_quota;
     }
 
     /** Company admins who receive operational alerts by email. */

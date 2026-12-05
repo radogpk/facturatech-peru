@@ -120,6 +120,9 @@ class InvoiceApiController extends Controller
             'external_id' => ['required', 'string', 'max:100'],
             'reason_code' => ['required', 'in:01,02,03,06,07'],
             'reason_desc' => ['required', 'string', 'max:255'],
+            'items' => ['required_if:reason_code,07', 'array', 'max:200'],
+            'items.*.line_id' => ['required', 'integer'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:99999999'],
         ]);
 
         if ($existing = $this->findByExternalId($company, $validated['external_id'])) {
@@ -130,11 +133,12 @@ class InvoiceApiController extends Controller
         $this->ensureReadyToIssue($company);
 
         try {
-            $creditNote = $action->issueFullCreditNote(
+            $creditNote = $action->issueCreditNote(
                 $company,
                 $original,
                 $validated['reason_code'],
                 $validated['reason_desc'],
+                collect($validated['items'] ?? [])->mapWithKeys(fn ($row) => [(int) $row['line_id'] => (float) $row['quantity']])->all(),
                 $validated['external_id'],
                 'api',
             );

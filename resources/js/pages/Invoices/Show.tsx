@@ -12,16 +12,47 @@ const docTitle: Record<string, string> = {
     '07': 'Nota de Crédito Electrónica',
 };
 
-type CreditNoteRef = { id: number; series: string; number: number };
+type CreditNoteRef = { id: number; series: string; number: number; total: number; reason_code: string; sunat_status: string };
 
-export default function InvoicesShow({ invoice, activeCreditNote = null }: { invoice: Invoice; activeCreditNote?: CreditNoteRef | null }) {
+type CreditableLine = { id: number; description: string; unit_code: string; quantity: number; remaining: number; unit_price: number };
+
+type CreditBalance = { can_issue_full: boolean; can_issue_partial: boolean; lines: CreditableLine[] };
+
+type Props = { invoice: Invoice; creditNotes?: CreditNoteRef[]; creditBalance?: CreditBalance | null };
+
+const REASON_DESC: Record<string, string> = {
+    '01': 'ANULACION DE LA OPERACION',
+    '02': 'ANULACION POR ERROR EN EL RUC',
+    '03': 'CORRECCION POR ERROR EN LA DESCRIPCION',
+    '06': 'DEVOLUCION TOTAL',
+    '07': 'DEVOLUCION POR ITEM',
+};
+
+export default function InvoicesShow({ invoice, creditNotes = [], creditBalance = null }: Props) {
     const [phone, setPhone] = useState(invoice.customer?.phone ?? '');
     const [showCreditNoteForm, setShowCreditNoteForm] = useState(false);
+    const [returnQty, setReturnQty] = useState<Record<number, string>>({});
 
-    const creditForm = useForm({
-        reason_code: '01',
-        reason_desc: 'ANULACION DE LA OPERACION',
+    const initialReason = creditBalance?.can_issue_full === false ? '07' : '01';
+    const creditForm = useForm<{ reason_code: string; reason_desc: string; items: { line_id: number; quantity: number }[] }>({
+        reason_code: initialReason,
+        reason_desc: REASON_DESC[initialReason],
+        items: [],
     });
+
+    const isPartial = creditForm.data.reason_code === '07';
+    const partialTotal = (creditBalance?.lines ?? []).reduce(
+        (sum, line) => sum + Math.min(Number(returnQty[line.id] || 0), line.remaining) * line.unit_price,
+        0,
+    );
+
+    const changeReason = (code: string) => {
+        creditForm.setData((data) => ({
+            ...data,
+            reason_code: code,
+            reason_desc: Object.values(REASON_DESC).includes(data.reason_desc) ? REASON_DESC[code] : data.reason_desc,
+        }));
+    };
 
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const publicUrl = `${origin}/p/${invoice.public_token}`;
@@ -52,6 +83,14 @@ export default function InvoicesShow({ invoice, activeCreditNote = null }: { inv
 
     const handleCreditNote = (e: FormEvent) => {
         e.preventDefault();
+        creditForm.transform((data) => ({
+            ...data,
+            items: isPartial
+                ? Object.entries(returnQty)
+                      .map(([lineId, qty]) => ({ line_id: Number(lineId), quantity: Number(qty) }))
+                      .filter((row) => row.quantity > 0)
+                : [],
+        }));
         creditForm.post(`/invoices/${invoice.id}/credit-notes`);
     };
 
@@ -223,19 +262,31 @@ export default function InvoicesShow({ invoice, activeCreditNote = null }: { inv
                     </div>
                 </div>
 
-                {activeCreditNote && (
-                    <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-xs">
-                        <span className="font-semibold text-slate-900">Nota de Crédito emitida:</span>{' '}
-                        <Link href={`/invoices/${activeCreditNote.id}`} className="font-medium text-blue-700 underline">
-                            {activeCreditNote.series}-{String(activeCreditNote.number).padStart(6, '0')}
-                        </Link>
+                {creditNotes.length > 0 && (
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-xs">
+                        <span className="font-semibold text-slate-900">Notas de Crédito emitidas</span>
+                        <ul className="space-y-1">
+                            {creditNotes.map((note) => (
+                                <li key={note.id} className="flex flex-wrap items-center justify-between gap-2">
+                                    <Link href={`/invoices/${note.id}`} className="font-medium text-blue-700 underline">
+                                        {note.series}-{String(note.number).padStart(6, '0')}
+                                    </Link>
+                                    <span className="flex items-center gap-2">
+                                        <SunatStatusBadge status={note.sunat_status} />
+                                        <span className="font-semibold text-slate-900">{formatPen(note.total)}</span>
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
                 )}
 
-                {canEmitCreditNote && !activeCreditNote && (
+                {canEmitCreditNote && (creditBalance?.can_issue_full || creditBalance?.can_issue_partial) && (
                     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
                         <div className="flex items-center justify-between">
-                            <span className="text-sm font-semibold text-slate-900">Nota de Crédito</span>
+                            <span className="text-sm font-semibold text-slate-900">
+                                {creditBalance.can_issue_full ? 'Nota de Crédito' : 'Devolver ítems pendientes'}
+                            </span>
                             <button
                                 type="button"
                                 onClick={() => setShowCreditNoteForm((prev) => !prev)}
@@ -253,14 +304,18 @@ export default function InvoicesShow({ invoice, activeCreditNote = null }: { inv
                                         <label className="mb-1 block text-xs font-medium text-slate-600">Motivo SUNAT</label>
                                         <select
                                             value={creditForm.data.reason_code}
-                                            onChange={(e) => creditForm.setData('reason_code', e.target.value)}
+                                            onChange={(e) => changeReason(e.target.value)}
                                             className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
                                         >
-                                            <option value="01">01 - Anulación de la operación</option>
-                                            <option value="02">02 - Anulación por error en el RUC</option>
-                                            <option value="03">03 - Corrección por error en descripción</option>
-                                            <option value="06">06 - Devolución total</option>
-                                            <option value="07">07 - Devolución por ítem</option>
+                                            {creditBalance.can_issue_full && (
+                                                <>
+                                                    <option value="01">01 - Anulación de la operación</option>
+                                                    <option value="02">02 - Anulación por error en el RUC</option>
+                                                    <option value="03">03 - Corrección por error en descripción</option>
+                                                    <option value="06">06 - Devolución total</option>
+                                                </>
+                                            )}
+                                            <option value="07">07 - Devolución por ítem (parcial)</option>
                                         </select>
                                     </div>
                                     <div>
@@ -274,9 +329,40 @@ export default function InvoicesShow({ invoice, activeCreditNote = null }: { inv
                                         />
                                     </div>
                                 </div>
+
+                                {isPartial && (
+                                    <div className="space-y-2">
+                                        <p className="text-xs text-slate-600">Indica cuánto devuelve el cliente de cada ítem.</p>
+                                        <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
+                                            {creditBalance.lines.map((line) => (
+                                                <li key={line.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                                                    <div className="min-w-0">
+                                                        <div className="truncate text-slate-900">{line.description}</div>
+                                                        <div className="text-xs text-slate-500">
+                                                            {formatPen(line.unit_price)} c/u · pendiente {line.remaining} de {line.quantity}
+                                                        </div>
+                                                    </div>
+                                                    <input
+                                                        type="number"
+                                                        min={0}
+                                                        max={line.remaining}
+                                                        step="0.001"
+                                                        disabled={line.remaining <= 0}
+                                                        value={returnQty[line.id] ?? ''}
+                                                        onChange={(e) => setReturnQty({ ...returnQty, [line.id]: e.target.value })}
+                                                        aria-label={`Cantidad a devolver de ${line.description}`}
+                                                        className="w-24 rounded-md border border-slate-300 px-2 py-1 text-right text-sm disabled:bg-slate-100"
+                                                    />
+                                                </li>
+                                            ))}
+                                        </ul>
+                                        <p className="text-right text-sm font-semibold text-slate-900">Total a devolver: {formatPen(partialTotal)}</p>
+                                    </div>
+                                )}
+
                                 <button
                                     type="submit"
-                                    disabled={creditForm.processing}
+                                    disabled={creditForm.processing || (isPartial && partialTotal <= 0)}
                                     className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
                                 >
                                     Confirmar Nota de Crédito

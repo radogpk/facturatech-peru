@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Models\Item;
 use App\Modules\BillingCore\DTOs\InvoiceInputDto;
 use App\Modules\BillingCore\DTOs\InvoiceLineDto;
+use App\Modules\BillingCore\Services\CreditNoteBalance;
 use App\Modules\BillingCore\Services\IssueInvoiceAction;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -77,14 +78,24 @@ class InvoiceController extends Controller
 
     public function show(Invoice $invoice): Response
     {
-        $activeCreditNote = Invoice::where('doc_type', '07')
-            ->where('related_invoice_id', $invoice->id)
-            ->whereNotIn('sunat_status', IssueInvoiceAction::VOID_STATUSES)
-            ->first(['id', 'series', 'number']);
+        $invoice->load(['customer', 'items', 'relatedInvoice']);
+        $balance = $invoice->doc_type === '07' ? null : CreditNoteBalance::for($invoice);
 
         return Inertia::render('Invoices/Show', [
-            'invoice' => $invoice->load(['customer', 'items', 'relatedInvoice']),
-            'activeCreditNote' => $activeCreditNote,
+            'invoice' => $invoice,
+            'creditNotes' => $balance?->notes->map(fn (Invoice $note) => [
+                'id' => $note->id,
+                'series' => $note->series,
+                'number' => $note->number,
+                'total' => $note->total,
+                'reason_code' => $note->credit_note_reason_code,
+                'sunat_status' => $note->sunat_status,
+            ])->values() ?? [],
+            'creditBalance' => $balance ? [
+                'can_issue_full' => $balance->canIssueFull(),
+                'can_issue_partial' => $balance->fullNote === null && $balance->hasPendingQuantities(),
+                'lines' => $balance->lines(),
+            ] : null,
         ]);
     }
 

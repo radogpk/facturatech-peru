@@ -35,6 +35,7 @@ class DashboardController extends Controller
             ],
             'cdtExpiringSoon' => (bool) ($company->cdt_expires_at && $company->cdt_expires_at->lte(now()->addDays(30))),
             'cdtExpiresAt' => $company->cdt_expires_at?->toDateString(),
+            'plan' => $company->monthly_quota ? ['used' => $company->monthlyUsage(), 'quota' => $company->monthly_quota] : null,
             'recentInvoices' => Invoice::with('customer')->latest('id')->limit(15)->get(),
         ]);
     }

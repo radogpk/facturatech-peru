@@ -12,10 +12,12 @@ interface DashboardProps {
     };
     cdtExpiringSoon: boolean;
     cdtExpiresAt: string | null;
+    plan?: { used: number; quota: number } | null;
     recentInvoices: Invoice[];
 }
 
-export default function Dashboard({ counters, cdtExpiringSoon, cdtExpiresAt, recentInvoices }: DashboardProps) {
+export default function Dashboard({ counters, cdtExpiringSoon, cdtExpiresAt, plan = null, recentInvoices }: DashboardProps) {
+    const planPercent = plan ? Math.min(100, Math.round((plan.used / plan.quota) * 100)) : 0;
     return (
         <AppLayout>
             <Head title="Dashboard" />
@@ -53,36 +55,56 @@ export default function Dashboard({ counters, cdtExpiringSoon, cdtExpiresAt, rec
                             <span className="font-semibold">Certificado Digital (CDT) próximo a vencer:</span>{' '}
                             {cdtExpiresAt ? `vence el ${cdtExpiresAt}.` : 'actualízalo para evitar interrupciones.'}
                         </div>
-                        <Link
-                            href="/settings/company"
-                            className="shrink-0 font-semibold text-amber-950 underline underline-offset-2"
-                        >
+                        <Link href="/settings/company" className="shrink-0 font-semibold text-amber-950 underline underline-offset-2">
                             Renovar en Empresa / CDT
                         </Link>
                     </div>
                 )}
 
+                {plan && (
+                    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+                        <div className="flex items-center justify-between text-sm">
+                            <span className="font-semibold text-slate-900">Uso de tu plan este mes</span>
+                            <span className={planPercent >= 90 ? 'font-semibold text-red-700' : 'text-slate-700'}>
+                                {plan.used} de {plan.quota} facturas y boletas
+                            </span>
+                        </div>
+                        <div
+                            className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"
+                            role="progressbar"
+                            aria-valuemin={0}
+                            aria-valuemax={plan.quota}
+                            aria-valuenow={plan.used}
+                        >
+                            <div
+                                className={`h-full rounded-full ${planPercent >= 90 ? 'bg-red-500' : planPercent >= 75 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                                style={{ width: `${planPercent}%` }}
+                            />
+                        </div>
+                        {planPercent >= 90 && (
+                            <p className="mt-2 text-xs text-red-700">
+                                Estás por llegar al límite. Al alcanzarlo no podrás emitir hasta el próximo mes: contacta a tu proveedor para
+                                ampliarlo.
+                            </p>
+                        )}
+                    </div>
+                )}
+
                 <div className="grid gap-4 sm:grid-cols-3">
                     <div className="rounded-xl border border-amber-200 bg-white p-4 shadow-xs">
-                        <div className="text-xs font-medium uppercase tracking-wide text-amber-700">
-                            Pendientes de envío
-                        </div>
+                        <div className="text-xs font-medium tracking-wide text-amber-700 uppercase">Pendientes de envío</div>
                         <div className="mt-2 text-3xl font-bold text-slate-900">{counters.pending_send}</div>
                         <div className="mt-1 text-xs text-slate-500">En cola o recuperando CDR</div>
                     </div>
 
                     <div className="rounded-xl border border-orange-200 bg-white p-4 shadow-xs">
-                        <div className="text-xs font-medium uppercase tracking-wide text-orange-700">
-                            Alerta +48 horas
-                        </div>
+                        <div className="text-xs font-medium tracking-wide text-orange-700 uppercase">Alerta +48 horas</div>
                         <div className="mt-2 text-3xl font-bold text-orange-700">{counters.alert_over_48h}</div>
                         <div className="mt-1 text-xs text-slate-500">Cerca al vencimiento de plazo SUNAT</div>
                     </div>
 
                     <div className="rounded-xl border border-red-200 bg-white p-4 shadow-xs">
-                        <div className="text-xs font-medium uppercase tracking-wide text-red-700">
-                            Rechazados / Vencidos
-                        </div>
+                        <div className="text-xs font-medium tracking-wide text-red-700 uppercase">Rechazados / Vencidos</div>
                         <div className="mt-2 text-3xl font-bold text-red-700">{counters.rejected}</div>
                         <div className="mt-1 text-xs text-slate-500">Requieren corrección manual</div>
                     </div>
@@ -121,9 +143,7 @@ export default function Dashboard({ counters, cdtExpiringSoon, cdtExpiresAt, rec
                                     </div>
                                     <div className="flex items-center justify-between gap-3 sm:justify-end">
                                         <SunatStatusBadge status={invoice.sunat_status} />
-                                        <span className="text-sm font-semibold text-slate-900">
-                                            {formatPen(invoice.total)}
-                                        </span>
+                                        <span className="text-sm font-semibold text-slate-900">{formatPen(invoice.total)}</span>
                                     </div>
                                 </Link>
                             ))}

@@ -308,13 +308,13 @@ test('a second credit note on the same invoice is rejected until the first one i
         ->and(Series::where('prefix', 'FC01')->value('current_number'))->toBe(1);
 
     $this->actingAs($user)->get("/invoices/{$factura->id}")
-        ->assertInertia(fn (Assert $page) => $page->where('activeCreditNote.id', $firstCreditNote->id));
+        ->assertInertia(fn (Assert $page) => $page->where('creditNotes.0.id', $firstCreditNote->id)->where('creditBalance.can_issue_full', false)->where('creditBalance.can_issue_partial', false));
 
     // Once SUNAT rejects the first credit note, a new one can be issued.
     $firstCreditNote->update(['sunat_status' => 'rejected']);
 
     $this->actingAs($user)->get("/invoices/{$factura->id}")
-        ->assertInertia(fn (Assert $page) => $page->where('activeCreditNote', null));
+        ->assertInertia(fn (Assert $page) => $page->has('creditNotes', 0)->where('creditBalance.can_issue_full', true));
 
     $this->actingAs($user)->post("/invoices/{$factura->id}/credit-notes", $payload)->assertRedirect();
     expect(Invoice::where('series', 'FC01')->count())->toBe(2);

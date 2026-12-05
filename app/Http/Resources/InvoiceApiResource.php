@@ -26,6 +26,7 @@ class InvoiceApiResource extends JsonResource
     {
         $invoice->loadMissing([
             'customer' => fn ($query) => $query->withoutGlobalScopes(),
+            'items',
         ]);
 
         return [
@@ -47,6 +48,16 @@ class InvoiceApiResource extends JsonResource
                 'doc_number' => $invoice->customer->doc_number,
                 'name' => $invoice->customer->name,
             ] : null,
+            'items' => $invoice->items->map(fn ($line) => [
+                'line_id' => $line->id,
+                'description' => $line->description,
+                'unit_code' => $line->unit_code,
+                'quantity' => (float) $line->quantity,
+                'unit_price' => (float) $line->unit_price,
+                'igv_type' => $line->igv_type,
+                'line_total' => (float) $line->line_total,
+                'source_line_id' => $line->source_item_id,
+            ])->values()->all(),
             'sunat' => [
                 'status' => $invoice->sunat_status,
                 'code' => $invoice->sunat_code,

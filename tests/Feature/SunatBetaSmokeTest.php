@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Company;
+use App\Modules\BillingCore\DTOs\InvoiceLineDto;
+use App\Modules\BillingCore\Services\TaxCalculator;
 use App\Modules\SunatGateway\Enums\SunatSendOutcome;
 use App\Modules\SunatGateway\Services\GreenterSunatGateway;
 use Illuminate\Support\Facades\Storage;
@@ -176,4 +178,39 @@ test('sends real factura with detraction 1001, boleta 03, and credit note 07 to 
     $creditNoteSent = $gateway->sendSignedXml($company, '20000000001-07-FC01-1', $creditNoteBuilt->xmlContent);
     expect($creditNoteSent->outcome)->toBe(SunatSendOutcome::Accepted)
         ->and($creditNoteSent->code)->toBe('0');
+})->group('sunat-beta');
+
+/** @group sunat-beta */
+test('sends a multi-line delivery boleta and a partial "devolución por ítem" credit note to SUNAT FE_BETA', function () {
+    $company = makeBetaCompanyForSmokeTest();
+    $gateway = new GreenterSunatGateway;
+    $calculator = new TaxCalculator;
+    $customer = ['doc_type' => '1', 'doc_number' => '45678912', 'name' => 'ANA TORRES'];
+
+    $boletaCalc = $calculator->calculate('03', [
+        new InvoiceLineDto(null, 'NIU', 'Pollo a la brasa 1/4', 3, 18.50, '10'),
+        new InvoiceLineDto(null, 'ZZ', 'Costo de envio', 1, 5.00, '10'),
+    ], null);
+
+    $boleta = $gateway->buildAndSign($company, [
+        'doc_type' => '03', 'series' => 'B001', 'number' => 2, 'issue_date' => now()->toDateString(), 'operation_type' => '0101',
+        'subtotal' => $boletaCalc->subtotal, 'igv' => $boletaCalc->igv, 'total' => $boletaCalc->total,
+        'customer' => $customer, 'items' => $boletaCalc->computedLines,
+    ]);
+    $boletaSent = $gateway->sendSignedXml($company, '20000000001-03-B001-2', $boleta->xmlContent);
+    expect($boletaSent->outcome)->toBe(SunatSendOutcome::Accepted, "SUNAT: [{$boletaSent->code}] {$boletaSent->message}");
+
+    // The customer returns one of the three chickens.
+    $noteCalc = $calculator->calculate('07', [new InvoiceLineDto(null, 'NIU', 'Pollo a la brasa 1/4', 1, 18.50, '10')], null);
+    $note = $gateway->buildAndSign($company, [
+        'doc_type' => '07', 'series' => 'BC01', 'number' => 1, 'issue_date' => now()->toDateString(),
+        'related_doc_type' => '03', 'related_series_number' => 'B001-2',
+        'credit_note_reason_code' => '07', 'credit_note_reason_desc' => 'DEVOLUCION POR ITEM',
+        'subtotal' => $noteCalc->subtotal, 'igv' => $noteCalc->igv, 'total' => $noteCalc->total,
+        'customer' => $customer, 'items' => $noteCalc->computedLines,
+    ]);
+    $noteSent = $gateway->sendSignedXml($company, '20000000001-07-BC01-1', $note->xmlContent);
+
+    expect($noteSent->outcome)->toBe(SunatSendOutcome::Accepted, "SUNAT: [{$noteSent->code}] {$noteSent->message}")
+        ->and($noteCalc->total)->toBe(18.5);
 })->group('sunat-beta');

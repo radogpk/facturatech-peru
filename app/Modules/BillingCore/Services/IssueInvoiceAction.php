@@ -21,34 +21,58 @@ use Illuminate\Validation\ValidationException;
 class IssueInvoiceAction
 {
     /** Credit notes in these statuses never reached SUNAT as valid, so another one may be issued. */
-    public const VOID_STATUSES = ['rejected', 'failed_permanent'];
+    public const VOID_STATUSES = CreditNoteBalance::VOID_STATUSES;
 
     public function __construct(
         private TaxCalculator $calculator,
         private SunatGatewayInterface $gateway,
     ) {}
 
-    /** Issues a credit note that reverses every line of the original document. */
-    public function issueFullCreditNote(
+    /**
+     * Issues a credit note on a factura/boleta.
+     *
+     * Full reasons (01, 02, 03, 06) reverse every line. "Devolución por ítem" (07) returns only the given
+     * quantities, keyed by the original line id; limits are enforced again inside the issuing transaction.
+     *
+     * @param  array<int, float>|null  $quantities  original line id => quantity to return (reason 07 only)
+     */
+    public function issueCreditNote(
         Company $company,
         Invoice $original,
         string $reasonCode,
         string $reasonDesc,
+        ?array $quantities = null,
         ?string $externalId = null,
         string $channel = 'web',
     ): Invoice {
         $original->loadMissing('items');
+        $isPartial = in_array($reasonCode, CreditNoteBalance::PARTIAL_REASONS, true);
 
-        $lines = $original->items->map(fn ($item) => new InvoiceLineDto(
-            itemId: $item->item_id,
-            unitCode: $item->unit_code,
-            description: $item->description,
-            quantity: (float) $item->quantity,
-            unitPrice: (float) $item->unit_price,
-            igvType: $item->igv_type,
-            isDetractionEligible: (bool) $item->is_detraction_eligible,
-            detractionCode: $item->detraction_code,
-        ))->all();
+        if ($isPartial) {
+            $quantities = array_filter($quantities ?? [], fn ($qty) => (float) $qty > 0);
+            if ($quantities === []) {
+                throw ValidationException::withMessages(['items' => 'Indica la cantidad a devolver de al menos un ítem.']);
+            }
+
+            $unknown = array_diff(array_keys($quantities), $original->items->pluck('id')->all());
+            if ($unknown !== []) {
+                throw ValidationException::withMessages(['items' => 'Uno o más ítems no pertenecen al comprobante original.']);
+            }
+        }
+
+        $lines = $original->items
+            ->filter(fn ($item) => ! $isPartial || isset($quantities[$item->id]))
+            ->map(fn ($item) => new InvoiceLineDto(
+                itemId: $item->item_id,
+                unitCode: $item->unit_code,
+                description: $item->description,
+                quantity: $isPartial ? round((float) $quantities[$item->id], 3) : (float) $item->quantity,
+                unitPrice: (float) $item->unit_price,
+                igvType: $item->igv_type,
+                isDetractionEligible: (bool) $item->is_detraction_eligible,
+                detractionCode: $item->detraction_code,
+                sourceItemId: $item->id,
+            ))->values()->all();
 
         return $this->execute($company, new InvoiceInputDto(
             docType: '07',
@@ -62,8 +86,48 @@ class IssueInvoiceAction
         ));
     }
 
+    private function assertWithinCreditBalance(Invoice $original, InvoiceInputDto $input): void
+    {
+        $balance = CreditNoteBalance::for($original);
+
+        if ($balance->fullNote !== null) {
+            throw ValidationException::withMessages([
+                'related_invoice_id' => "El comprobante ya fue anulado con la Nota de Crédito {$balance->fullNote->series}-{$balance->fullNote->number}.",
+            ]);
+        }
+
+        if (in_array($input->creditNoteReasonCode, CreditNoteBalance::FULL_REASONS, true) && ! $balance->canIssueFull()) {
+            $numbers = $balance->notes->map(fn (Invoice $note) => "{$note->series}-{$note->number}")->implode(', ');
+            throw ValidationException::withMessages([
+                'related_invoice_id' => "El comprobante ya tiene devoluciones parciales ({$numbers}). Emite una devolución por ítem por lo pendiente.",
+            ]);
+        }
+
+        $originalLines = $original->items()->get()->keyBy('id');
+        foreach ($input->items as $line) {
+            $source = $line->sourceItemId !== null ? $originalLines->get($line->sourceItemId) : null;
+            if ($source === null) {
+                throw ValidationException::withMessages(['items' => 'Cada línea de la Nota de Crédito debe corresponder a una línea del comprobante original.']);
+            }
+
+            $remaining = $balance->remainingFor($source);
+            if ($line->quantity > $remaining + 0.0005) {
+                throw ValidationException::withMessages([
+                    'items' => "No puedes devolver {$line->quantity} de \"{$source->description}\": solo quedan {$remaining} por devolver.",
+                ]);
+            }
+        }
+    }
+
     public function execute(Company $company, InvoiceInputDto $input): Invoice
     {
+        // Credit notes are always allowed: blocking them would stop a business from correcting its own sales.
+        if ($input->docType !== '07' && $company->quotaReached()) {
+            throw ValidationException::withMessages([
+                'plan' => "Alcanzaste el límite de {$company->monthly_quota} comprobantes de tu plan este mes. Contacta a tu proveedor para ampliarlo.",
+            ]);
+        }
+
         $customer = Customer::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->findOrFail($input->customerId);
@@ -156,21 +220,9 @@ class IssueInvoiceAction
 
         $invoice = DB::transaction(function () use ($company, $customer, $input, $calc, $relatedInvoice, $targetSeriesPrefix) {
             if ($relatedInvoice !== null) {
-                // Lock the original document so two concurrent requests cannot both pass the duplicate check.
+                // Lock the original document so two concurrent requests cannot both pass the balance check.
                 Invoice::withoutGlobalScopes()->whereKey($relatedInvoice->id)->lockForUpdate()->first();
-
-                $activeCreditNote = Invoice::withoutGlobalScopes()
-                    ->where('company_id', $company->id)
-                    ->where('doc_type', '07')
-                    ->where('related_invoice_id', $relatedInvoice->id)
-                    ->whereNotIn('sunat_status', self::VOID_STATUSES)
-                    ->first();
-
-                if ($activeCreditNote !== null) {
-                    throw ValidationException::withMessages([
-                        'related_invoice_id' => "El comprobante ya tiene la Nota de Crédito {$activeCreditNote->series}-{$activeCreditNote->number}.",
-                    ]);
-                }
+                $this->assertWithinCreditBalance($relatedInvoice, $input);
             }
 
             $series = Series::withoutGlobalScopes()

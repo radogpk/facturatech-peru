@@ -13,5 +13,6 @@ readonly class InvoiceLineDto
         public string $igvType,
         public bool $isDetractionEligible = false,
         public ?string $detractionCode = null,
+        public ?int $sourceItemId = null,
     ) {}
 }

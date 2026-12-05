@@ -50,6 +50,7 @@ class TaxCalculator
                 'line_total' => $lineTotal,
                 'is_detraction_eligible' => $line->isDetractionEligible,
                 'detraction_code' => $line->detractionCode,
+                'source_item_id' => $line->sourceItemId,
             ];
         }
 

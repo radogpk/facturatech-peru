@@ -46,9 +46,17 @@ export default function AppLayout({ children }: PropsWithChildren) {
                         Empresa / CDT
                     </Link>
                     {props.auth?.user?.role === 'admin' && props.auth?.user?.company_id && (
-                        <Link href="/settings/integrations" className={navLinkClass('/settings/integrations')}>
-                            Integraciones / API
-                        </Link>
+                        <>
+                            <Link href="/settings/team" className={navLinkClass('/settings/team')}>
+                                Equipo
+                            </Link>
+                            <Link href="/reports/sales" className={navLinkClass('/reports')}>
+                                Reporte de ventas
+                            </Link>
+                            <Link href="/settings/integrations" className={navLinkClass('/settings/integrations')}>
+                                Integraciones / API
+                            </Link>
+                        </>
                     )}
                     {props.auth?.user?.is_platform_admin === true && (
                         <Link href="/platform" className={`mt-3 border-t border-slate-200 pt-3 ${navLinkClass('/platform')}`}>

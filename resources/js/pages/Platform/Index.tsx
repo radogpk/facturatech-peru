@@ -1,7 +1,8 @@
+import { FormErrors } from '@/components/FormErrors';
 import { SunatStatusBadge } from '@/components/SunatStatusBadge';
 import AppLayout from '@/layouts/AppLayout';
 import { formatPen } from '@/lib/tax';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 
 type CompanyRow = {
     id: number;
@@ -12,6 +13,8 @@ type CompanyRow = {
     cdt_expires_at: string | null;
     cdt_expiring_soon: boolean;
     is_active: boolean;
+    monthly_quota: number | null;
+    month_billable: number;
     suspended_reason: string | null;
     users_count: number;
     active_tokens: number;
@@ -54,6 +57,8 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
 }
 
 export default function PlatformIndex({ companies, attention, totals }: Props) {
+    const { errors } = usePage<{ errors: Record<string, string> }>().props;
+
     const suspend = (company: CompanyRow) => {
         const reason = window.prompt(`Motivo de la suspensión de ${company.razon_social} (lo verá el comercio):`, 'Pago pendiente');
         if (reason && reason.trim() !== '') {
@@ -65,6 +70,18 @@ export default function PlatformIndex({ companies, attention, totals }: Props) {
         router.post(`/platform/companies/${company.id}/reactivate`, {}, { preserveScroll: true });
     };
 
+    const changeQuota = (company: CompanyRow) => {
+        const answer = window.prompt(
+            `Facturas y boletas por mes para ${company.razon_social} (deja vacío para sin límite):`,
+            company.monthly_quota ? String(company.monthly_quota) : '',
+        );
+        if (answer === null) {
+            return;
+        }
+        const trimmed = answer.trim();
+        router.post(`/platform/companies/${company.id}/quota`, { monthly_quota: trimmed === '' ? null : Number(trimmed) }, { preserveScroll: true });
+    };
+
     return (
         <AppLayout>
             <Head title="Plataforma" />
@@ -73,6 +90,8 @@ export default function PlatformIndex({ companies, attention, totals }: Props) {
                     <h1 className="text-xl font-bold text-slate-900">Plataforma</h1>
                     <p className="text-sm text-slate-600">Todos tus comercios, su uso del mes y los comprobantes que necesitan ayuda.</p>
                 </div>
+
+                <FormErrors errors={errors} />
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <Stat label="Comercios" value={totals.companies} hint={`${totals.active} activos`} />
@@ -155,27 +174,42 @@ export default function PlatformIndex({ companies, attention, totals }: Props) {
                                             pendientes · {company.problem_count} con problemas · {company.users_count} usuarios ·{' '}
                                             {company.active_tokens} tokens API · último {formatDateTime(company.last_issued_at)}
                                         </div>
+                                        <div className="text-xs text-slate-600">
+                                            Plan:{' '}
+                                            {company.monthly_quota
+                                                ? `${company.month_billable} de ${company.monthly_quota} facturas/boletas este mes`
+                                                : `sin límite (${company.month_billable} facturas/boletas este mes)`}
+                                        </div>
                                         {!company.is_active && company.suspended_reason && (
                                             <div className="text-xs text-red-700">Motivo: {company.suspended_reason}</div>
                                         )}
                                     </div>
-                                    {company.is_active ? (
+                                    <div className="flex shrink-0 gap-2 self-start lg:self-auto">
                                         <button
                                             type="button"
-                                            onClick={() => suspend(company)}
-                                            className="self-start rounded-md border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 lg:self-auto"
+                                            onClick={() => changeQuota(company)}
+                                            className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                                         >
-                                            Suspender
+                                            Plan
                                         </button>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            onClick={() => reactivate(company)}
-                                            className="self-start rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 lg:self-auto"
-                                        >
-                                            Reactivar
-                                        </button>
-                                    )}
+                                        {company.is_active ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => suspend(company)}
+                                                className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                                            >
+                                                Suspender
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => reactivate(company)}
+                                                className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                                            >
+                                                Reactivar
+                                            </button>
+                                        )}
+                                    </div>
                                 </li>
                             ))}
                         </ul>
