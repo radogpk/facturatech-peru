@@ -1,8 +1,10 @@
 import { FormErrors } from '@/components/FormErrors';
+import { InviteLinkCard } from '@/components/InviteLinkCard';
 import { SunatStatusBadge } from '@/components/SunatStatusBadge';
 import AppLayout from '@/layouts/AppLayout';
 import { formatPen } from '@/lib/tax';
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { FormEvent } from 'react';
 
 type CompanyRow = {
     id: number;
@@ -38,9 +40,13 @@ type AttentionRow = {
     retry_count: number;
 };
 
+type PendingOwner = { id: number; name: string; email: string; invited_at: string | null };
+
 type Props = {
     companies: CompanyRow[];
     attention: AttentionRow[];
+    pendingOwners: PendingOwner[];
+    inviteLink?: { email: string; url: string } | null;
     totals: { companies: number; active: number; ready: number; month_count: number; month_total: number };
 };
 
@@ -56,8 +62,24 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
     );
 }
 
-export default function PlatformIndex({ companies, attention, totals }: Props) {
+export default function PlatformIndex({ companies, attention, pendingOwners, inviteLink, totals }: Props) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
+    const inviteForm = useForm({ name: '', email: '' });
+
+    const inviteOwner = (e: FormEvent) => {
+        e.preventDefault();
+        inviteForm.post('/platform/invitations', { preserveScroll: true, onSuccess: () => inviteForm.reset() });
+    };
+
+    const resendInvite = (owner: PendingOwner) => {
+        router.post(`/platform/invitations/${owner.id}/resend`, {}, { preserveScroll: true });
+    };
+
+    const cancelInvite = (owner: PendingOwner) => {
+        if (window.confirm(`¿Cancelar la invitación de ${owner.email}? El enlace dejará de funcionar.`)) {
+            router.delete(`/platform/invitations/${owner.id}`, { preserveScroll: true });
+        }
+    };
 
     const suspend = (company: CompanyRow) => {
         const reason = window.prompt(`Motivo de la suspensión de ${company.razon_social} (lo verá el comercio):`, 'Pago pendiente');
@@ -134,14 +156,104 @@ export default function PlatformIndex({ companies, attention, totals }: Props) {
                     )}
                 </section>
 
+                {inviteLink && (
+                    <InviteLinkCard
+                        key={inviteLink.url}
+                        email={inviteLink.email}
+                        url={inviteLink.url}
+                        whatsappMessage="Ya tienes acceso para emitir tus boletas y facturas electrónicas. Crea tu contraseña aquí y luego registra tu empresa:"
+                    />
+                )}
+
+                <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+                    <div>
+                        <h2 className="text-sm font-semibold text-slate-900">Invitar un comercio nuevo</h2>
+                        <p className="text-xs text-slate-500">
+                            El dueño recibe un enlace para crear su contraseña. Al entrar registra su empresa: RUC, certificado digital y usuario SOL.
+                        </p>
+                    </div>
+                    <form onSubmit={inviteOwner} className="space-y-3">
+                        <FormErrors errors={inviteForm.errors} />
+                        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                            <div>
+                                <label htmlFor="owner-name" className="mb-1 block text-xs font-medium text-slate-700">
+                                    Nombre del dueño
+                                </label>
+                                <input
+                                    id="owner-name"
+                                    type="text"
+                                    value={inviteForm.data.name}
+                                    onChange={(e) => inviteForm.setData('name', e.target.value)}
+                                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                                    required
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="owner-email" className="mb-1 block text-xs font-medium text-slate-700">
+                                    Correo
+                                </label>
+                                <input
+                                    id="owner-email"
+                                    type="email"
+                                    value={inviteForm.data.email}
+                                    onChange={(e) => inviteForm.setData('email', e.target.value)}
+                                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                                    required
+                                />
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={inviteForm.processing}
+                                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                            >
+                                Invitar
+                            </button>
+                        </div>
+                    </form>
+
+                    {pendingOwners.length > 0 && (
+                        <div className="border-t border-slate-100 pt-3">
+                            <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                                Aún sin empresa registrada ({pendingOwners.length})
+                            </h3>
+                            <ul className="mt-2 divide-y divide-slate-100">
+                                {pendingOwners.map((owner) => (
+                                    <li key={owner.id} className="flex flex-col gap-2 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
+                                        <div className="min-w-0">
+                                            <div className="font-medium text-slate-900">{owner.name}</div>
+                                            <div className="truncate text-xs text-slate-500">
+                                                {owner.email} · invitado {formatDateTime(owner.invited_at)}
+                                            </div>
+                                        </div>
+                                        <div className="flex shrink-0 gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => resendInvite(owner)}
+                                                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                            >
+                                                Nuevo enlace
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => cancelInvite(owner)}
+                                                className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                                            >
+                                                Cancelar
+                                            </button>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                </section>
+
                 <section className="rounded-xl border border-slate-200 bg-white shadow-xs">
                     <div className="border-b border-slate-200 px-4 py-3">
                         <h2 className="text-sm font-semibold text-slate-900">Comercios</h2>
                     </div>
                     {companies.length === 0 ? (
-                        <p className="p-6 text-center text-sm text-slate-500">
-                            Aún no hay comercios. Da de alta el primero con <code className="font-mono">php artisan users:create</code>.
-                        </p>
+                        <p className="p-6 text-center text-sm text-slate-500">Aún no hay comercios. Invita al primero con el formulario de arriba.</p>
                     ) : (
                         <ul className="divide-y divide-slate-100">
                             {companies.map((company) => (

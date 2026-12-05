@@ -4,6 +4,35 @@ import { formatPen } from '@/lib/tax';
 import { Invoice } from '@/types';
 import { Head, Link } from '@inertiajs/react';
 
+type SetupStep = { key: 'company' | 'credentials' | 'test_invoice' | 'production'; done: boolean };
+
+const SETUP_COPY: Record<SetupStep['key'], { title: string; hint: string; href: string; action: string }> = {
+    company: {
+        title: 'Registra tu empresa',
+        hint: 'RUC, razón social y dirección fiscal tal como figuran en SUNAT.',
+        href: '/settings/company',
+        action: 'Registrar',
+    },
+    credentials: {
+        title: 'Sube tu certificado digital y usuario SOL',
+        hint: 'Con ellos se firman y envían tus comprobantes. Usa un usuario SOL secundario solo para facturación.',
+        href: '/settings/company',
+        action: 'Configurar',
+    },
+    test_invoice: {
+        title: 'Emite una boleta de prueba en beta',
+        hint: 'En modo beta SUNAT valida el comprobante sin que tenga valor legal.',
+        href: '/invoices/create',
+        action: 'Emitir prueba',
+    },
+    production: {
+        title: 'Pasa a producción',
+        hint: 'Cambia el entorno SUNAT a producción cuando la prueba salga aceptada.',
+        href: '/settings/company',
+        action: 'Cambiar',
+    },
+};
+
 interface DashboardProps {
     counters: {
         pending_send: number;
@@ -13,10 +42,12 @@ interface DashboardProps {
     cdtExpiringSoon: boolean;
     cdtExpiresAt: string | null;
     plan?: { used: number; quota: number } | null;
+    setup?: SetupStep[] | null;
     recentInvoices: Invoice[];
 }
 
-export default function Dashboard({ counters, cdtExpiringSoon, cdtExpiresAt, plan = null, recentInvoices }: DashboardProps) {
+export default function Dashboard({ counters, cdtExpiringSoon, cdtExpiresAt, plan = null, setup = null, recentInvoices }: DashboardProps) {
+    const nextStep = setup?.find((step) => !step.done)?.key;
     const planPercent = plan ? Math.min(100, Math.round((plan.used / plan.quota) * 100)) : 0;
     return (
         <AppLayout>
@@ -48,6 +79,51 @@ export default function Dashboard({ counters, cdtExpiringSoon, cdtExpiresAt, pla
                         </Link>
                     </div>
                 </div>
+
+                {setup && (
+                    <section className="rounded-xl border border-blue-200 bg-white p-5 shadow-xs" aria-labelledby="setup-title">
+                        <h2 id="setup-title" className="text-sm font-semibold text-slate-900">
+                            Primeros pasos ({setup.filter((step) => step.done).length} de {setup.length})
+                        </h2>
+                        <ol className="mt-3 space-y-3">
+                            {setup.map((step, index) => {
+                                const copy = SETUP_COPY[step.key];
+                                const isNext = step.key === nextStep;
+                                return (
+                                    <li key={step.key} className="flex items-start gap-3">
+                                        <span
+                                            className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                                                step.done
+                                                    ? 'bg-emerald-600 text-white'
+                                                    : isNext
+                                                      ? 'bg-blue-600 text-white'
+                                                      : 'bg-slate-100 text-slate-500'
+                                            }`}
+                                            aria-hidden="true"
+                                        >
+                                            {step.done ? '✓' : index + 1}
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <div className={`text-sm font-medium ${step.done ? 'text-slate-500 line-through' : 'text-slate-900'}`}>
+                                                {copy.title}
+                                                <span className="sr-only">{step.done ? ' (hecho)' : ' (pendiente)'}</span>
+                                            </div>
+                                            {!step.done && <p className="text-xs text-slate-600">{copy.hint}</p>}
+                                        </div>
+                                        {isNext && (
+                                            <Link
+                                                href={copy.href}
+                                                className="shrink-0 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                                            >
+                                                {copy.action}
+                                            </Link>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ol>
+                    </section>
+                )}
 
                 {cdtExpiringSoon && (
                     <div className="flex flex-col justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center">

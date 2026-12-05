@@ -5,10 +5,9 @@ namespace App\Http\Controllers\Tenancy;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\User;
+use App\Support\AccountInvitation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -41,19 +40,13 @@ class TeamController extends Controller
             'email.unique' => 'Ese correo ya tiene una cuenta. Si es de otra empresa, usa otro correo.',
         ]);
 
-        $user = User::create([
+        $user = AccountInvitation::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
-            'password' => Str::password(32),
             'company_id' => $company->id,
             'role' => $validated['role'],
         ]);
-        $user->forceFill(['email_verified_at' => now()])->save();
-
-        // Email the link when mail is configured, and also show it once so it can be shared by WhatsApp.
-        $token = Password::broker()->createToken($user);
-        $user->sendPasswordResetNotification($token);
-        $link = route('password.reset', ['token' => $token, 'email' => $user->email]);
+        $link = AccountInvitation::send($user);
 
         return redirect('/settings/team')
             ->with('inviteLink', ['email' => $user->email, 'url' => $link])

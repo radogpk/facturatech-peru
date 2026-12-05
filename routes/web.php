@@ -87,6 +87,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/companies/{id}/suspend', [PlatformController::class, 'suspend'])->whereNumber('id')->name('platform.companies.suspend');
         Route::post('/companies/{id}/reactivate', [PlatformController::class, 'reactivate'])->whereNumber('id')->name('platform.companies.reactivate');
         Route::post('/companies/{id}/quota', [PlatformController::class, 'updateQuota'])->whereNumber('id')->name('platform.companies.quota');
+        Route::post('/invitations', [PlatformController::class, 'inviteOwner'])->name('platform.invitations.store');
+        Route::post('/invitations/{id}/resend', [PlatformController::class, 'resendInvite'])->whereNumber('id')->name('platform.invitations.resend');
+        Route::delete('/invitations/{id}', [PlatformController::class, 'cancelInvite'])->whereNumber('id')->name('platform.invitations.destroy');
     });
 });
 

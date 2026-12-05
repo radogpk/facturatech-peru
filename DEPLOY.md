@@ -50,10 +50,10 @@ Arquitectura recomendada para 1 cliente en producción inicial:
 
 El registro público está cerrado (`REGISTRATION_ENABLED=false`). Para cada comercio:
 
-1. En la **Shell** de Render ejecuta `php artisan users:create dueño@comercio.pe --name="Nombre"` y envíale el enlace que imprime para que defina su contraseña.
-2. El dueño entra, completa **Empresa / CDT** (RUC, usuario SOL, certificado).
+1. En **/platform → Invitar un comercio nuevo** escribe el nombre y el correo del dueño. Le llega un correo para crear su contraseña y además ves el enlace en pantalla para mandarlo por WhatsApp. Si vence, genera otro con **Nuevo enlace**. (Sin panel también sirve `php artisan users:create dueño@comercio.pe --name="Nombre"` en la Shell de Render.)
+2. El dueño entra y el dashboard le muestra los **primeros pasos**: registrar la empresa, subir certificado y usuario SOL, emitir una boleta de prueba en beta y pasar a producción.
 3. En **Integraciones / API** crea un token para la app de delivery y, si la app lo soporta, registra la URL del webhook.
-4. Para sumar cajeros a una empresa existente: `php artisan users:create caja@comercio.pe --ruc=20XXXXXXXXX --role=cashier`.
+4. El dueño suma a sus cajeros desde **Equipo**, sin pasar por ti.
 
 La referencia de la API está en [`docs/API.md`](docs/API.md).
 

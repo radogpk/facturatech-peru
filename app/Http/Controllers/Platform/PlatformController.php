@@ -5,9 +5,12 @@ namespace App\Http\Controllers\Platform;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\Invoice;
+use App\Models\User;
+use App\Support\AccountInvitation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -101,6 +104,13 @@ class PlatformController extends Controller
         return Inertia::render('Platform/Index', [
             'companies' => $companies,
             'attention' => $attention,
+            'pendingOwners' => User::query()
+                ->whereNull('company_id')
+                ->where('is_platform_admin', false)
+                ->orderByDesc('created_at')
+                ->get(['id', 'name', 'email', 'created_at'])
+                ->map(fn (User $user) => [...$user->only(['id', 'name', 'email']), 'invited_at' => $user->created_at?->toIso8601String()]),
+            'inviteLink' => request()->session()->get('inviteLink'),
             'totals' => [
                 'companies' => $companies->count(),
                 'active' => $companies->where('is_active', true)->count(),
@@ -135,6 +145,49 @@ class PlatformController extends Controller
         return back()->with('success', $company->monthly_quota
             ? "Plan de {$company->razon_social}: {$company->monthly_quota} comprobantes al mes."
             : "Plan de {$company->razon_social}: sin límite.");
+    }
+
+    /** New merchant owner: they register their own company (RUC, certificate, SOL user) on first login. */
+    public function inviteOwner(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', Rule::unique('users', 'email')],
+        ], [
+            'email.unique' => 'Ese correo ya tiene una cuenta.',
+        ]);
+
+        $user = AccountInvitation::create([...$validated, 'company_id' => null, 'role' => 'admin']);
+
+        return $this->withInviteLink($user, AccountInvitation::send($user), "Invitación creada para {$user->email}.");
+    }
+
+    public function resendInvite(int $id): RedirectResponse
+    {
+        $user = $this->pendingOwner($id);
+
+        return $this->withInviteLink($user, AccountInvitation::send($user), "Nuevo enlace generado para {$user->email}.");
+    }
+
+    public function cancelInvite(int $id): RedirectResponse
+    {
+        $user = $this->pendingOwner($id);
+        $user->delete();
+
+        return redirect('/platform')->with('success', "Invitación de {$user->email} cancelada.");
+    }
+
+    /** Only owners who have not registered a company yet: anyone else is managed from their own team page. */
+    private function pendingOwner(int $id): User
+    {
+        return User::query()->whereNull('company_id')->where('is_platform_admin', false)->findOrFail($id);
+    }
+
+    private function withInviteLink(User $user, string $link, string $message): RedirectResponse
+    {
+        return redirect('/platform')
+            ->with('inviteLink', ['email' => $user->email, 'url' => $link])
+            ->with('success', $message);
     }
 
     public function reactivate(int $id): RedirectResponse

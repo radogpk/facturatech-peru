@@ -6,7 +6,7 @@ Facturación electrónica SUNAT como servicio (SaaS) para comercios pequeños, p
 - **Emisión en 2 fases:** se firma y numera al instante (PDF y enlace listos en menos de un segundo) y una cola envía a SUNAT con reintentos, recuperación de CDR (código 1033) y aviso antes de que venza el plazo.
 - **Multiempresa:** cada comercio con su RUC, certificado digital (cifrado), usuario SOL, series, equipo y plan.
 - **API e integraciones:** API REST con tokens por comercio, idempotencia por id de pedido y webhooks firmados con el resultado de SUNAT. Ver [`docs/API.md`](docs/API.md).
-- **Operación del SaaS:** panel de plataforma para ver todos los comercios, suspender por falta de pago y fijar el límite mensual de cada plan.
+- **Operación del SaaS:** panel de plataforma para invitar comercios, ver su uso, suspender por falta de pago y fijar el límite mensual de cada plan. Cada dueño nuevo ve una guía de primeros pasos hasta emitir en producción.
 - **Para el comercio:** dashboard, equipo (administradores y cajeros), reporte de ventas mensual para el contador (CSV para Excel), alertas por correo de rechazos y plazos, PWA para celular.
 - **Flujos de servicio técnico:** órdenes de servicio y cotizaciones convertibles en comprobante.
 
@@ -33,6 +33,15 @@ El registro público está cerrado (`REGISTRATION_ENABLED=false`). Para crear tu
 php artisan users:create tu@correo.pe --name="Tu nombre"   # imprime el enlace para definir la contraseña
 php artisan users:platform-admin tu@correo.pe              # acceso a /platform
 ```
+
+Datos de demostración (para probar o para enseñar el sistema a un cliente): un comercio en beta de SUNAT con certificado autofirmado y las credenciales públicas MODDATOS, un cajero, una invitación pendiente y comprobantes reales.
+
+```bash
+php artisan db:seed --class=DemoSeeder        # cuentas *@demo.test con contraseña "password" (se niega a correr en producción)
+php artisan queue:work --stop-when-empty      # los envía a SUNAT beta
+```
+
+Entra como `plataforma@demo.test` (operador), `dueno@demo.test` (dueño) o `caja@demo.test` (cajero).
 
 ## Tests
 
@@ -72,7 +81,7 @@ Guía paso a paso (Render + Supabase, alta de comercios, panel y correo): [`DEPL
 - [ ] Si algún día firmas en nombre de comercios sin certificado propio: registrarse como PSE o integrarse con uno autorizado.
 
 **Por cada comercio nuevo**
-- [ ] Alta con `users:create`, configuración de empresa en **beta**, emisión de prueba, luego cambio a **producción**.
+- [ ] Invitación desde `/platform`; el dueño sigue los primeros pasos: empresa en **beta**, emisión de prueba, luego cambio a **producción**.
 - [ ] Plan mensual fijado en `/platform` y token de API creado para la app de delivery.
 
 ## Limitaciones conocidas

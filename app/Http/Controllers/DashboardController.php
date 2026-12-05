@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Company;
 use App\Models\Invoice;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -22,6 +23,7 @@ class DashboardController extends Controller
                 ],
                 'cdtExpiringSoon' => false,
                 'cdtExpiresAt' => null,
+                'setup' => $request->user()?->is_platform_admin ? null : self::setupSteps(null),
                 'recentInvoices' => [],
             ]);
         }
@@ -35,8 +37,28 @@ class DashboardController extends Controller
             ],
             'cdtExpiringSoon' => (bool) ($company->cdt_expires_at && $company->cdt_expires_at->lte(now()->addDays(30))),
             'cdtExpiresAt' => $company->cdt_expires_at?->toDateString(),
+            'setup' => $request->user()->role === 'admin' ? self::setupSteps($company) : null,
             'plan' => $company->monthly_quota ? ['used' => $company->monthlyUsage(), 'quota' => $company->monthly_quota] : null,
             'recentInvoices' => Invoice::with('customer')->latest('id')->limit(15)->get(),
         ]);
+    }
+
+    /**
+     * Onboarding checklist for a new merchant; null once the company already issues in production.
+     *
+     * @return list<array{key: string, done: bool}>|null
+     */
+    private static function setupSteps(?Company $company): ?array
+    {
+        if ($company !== null && $company->isReadyToIssue() && $company->sunat_env === 'prod') {
+            return null;
+        }
+
+        return [
+            ['key' => 'company', 'done' => $company !== null],
+            ['key' => 'credentials', 'done' => (bool) $company?->isReadyToIssue()],
+            ['key' => 'test_invoice', 'done' => $company !== null && Invoice::withoutGlobalScopes()->where('company_id', $company->id)->exists()],
+            ['key' => 'production', 'done' => $company?->sunat_env === 'prod'],
+        ];
     }
 }
