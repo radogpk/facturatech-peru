@@ -22,6 +22,9 @@
           {{ $quotation->company->nombre_comercial }}<br>
         @endif
         {{ $quotation->company->direccion }}
+        @if($quotation->company->locationLabel())
+          <br>{{ $quotation->company->locationLabel() }}
+        @endif
       </td>
       <td width="38%" class="box">
         <strong>RUC: {{ $quotation->company->ruc }}</strong><br>

@@ -7,6 +7,7 @@ use App\Modules\SunatGateway\Contracts\SunatGatewayInterface;
 use App\Modules\SunatGateway\DTOs\SunatBuildResult;
 use App\Modules\SunatGateway\DTOs\SunatSendResult;
 use App\Modules\SunatGateway\Enums\SunatSendOutcome;
+use App\Modules\Tenancy\Services\UbigeoCatalog;
 use App\Support\CertificateVault;
 use DateTime;
 use Greenter\Model\Client\Client;
@@ -233,15 +234,21 @@ class GreenterSunatGateway implements SunatGatewayInterface
 
     private function buildGreenterCompany(Company $company): GreenterCompany
     {
+        $ubigeo = $company->ubigeo ?: '150101';
+        $resolved = UbigeoCatalog::find($ubigeo);
+        $departamento = $company->departamento ?: ($resolved['departamento'] ?? 'LIMA');
+        $provincia = $company->provincia ?: ($resolved['provincia'] ?? 'LIMA');
+        $distrito = $company->distrito ?: ($resolved['distrito'] ?? 'LIMA');
+
         return (new GreenterCompany)
             ->setRuc($company->ruc)
             ->setRazonSocial($company->razon_social)
             ->setNombreComercial($company->nombre_comercial ?: $company->razon_social)
             ->setAddress((new Address)
-                ->setUbigueo($company->ubigeo ?: '150101')
-                ->setDepartamento('LIMA')
-                ->setProvincia('LIMA')
-                ->setDistrito('LIMA')
+                ->setUbigueo($ubigeo)
+                ->setDepartamento($departamento)
+                ->setProvincia($provincia)
+                ->setDistrito($distrito)
                 ->setDireccion($company->direccion));
     }
 

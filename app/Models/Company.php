@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Modules\Tenancy\Services\UbigeoCatalog;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -37,6 +38,27 @@ class Company extends Model
     public function isReadyToIssue(): bool
     {
         return ! empty($this->cdt_pem_path) && ! empty($this->sunat_sol_user);
+    }
+
+    /** Resolved geographical location (distrito - provincia - departamento) from columns or INEI catalog. */
+    public function locationLabel(): ?string
+    {
+        $dep = $this->departamento;
+        $prov = $this->provincia;
+        $dist = $this->distrito;
+
+        if ((! $dep || ! $prov || ! $dist) && $this->ubigeo) {
+            $resolved = UbigeoCatalog::find($this->ubigeo);
+            if ($resolved !== null) {
+                $dep = $dep ?: $resolved['departamento'];
+                $prov = $prov ?: $resolved['provincia'];
+                $dist = $dist ?: $resolved['distrito'];
+            }
+        }
+
+        $parts = array_values(array_filter([$dist, $prov, $dep]));
+
+        return $parts !== [] ? implode(' - ', $parts) : null;
     }
 
     /** Facturas and boletas issued this calendar month (credit notes never count against the plan). */

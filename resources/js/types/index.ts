@@ -194,6 +194,13 @@ export interface SeriesItem {
     can_edit_correlative?: boolean;
 }
 
+export interface UbigeoItem {
+    code: string;
+    departamento: string;
+    provincia: string;
+    distrito: string;
+}
+
 export interface CompanySettings {
     id: number | null;
     ruc: string;
@@ -201,6 +208,9 @@ export interface CompanySettings {
     nombre_comercial?: string | null;
     direccion: string;
     ubigeo: string;
+    departamento?: string | null;
+    provincia?: string | null;
+    distrito?: string | null;
     cta_detraccion?: string | null;
     sunat_sol_user?: string | null;
     has_sol_pass?: boolean;

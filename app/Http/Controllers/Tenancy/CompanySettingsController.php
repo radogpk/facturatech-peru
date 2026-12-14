@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\Series;
 use App\Modules\Tenancy\Services\CertificateService;
+use App\Modules\Tenancy\Services\UbigeoCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,7 @@ class CompanySettingsController extends Controller
             : [];
 
         return Inertia::render('settings/Company', [
+            'ubigeos' => UbigeoCatalog::all(),
             'company' => $company ? [
                 'id' => $company->id,
                 'ruc' => $company->ruc,
@@ -37,6 +39,9 @@ class CompanySettingsController extends Controller
                 'nombre_comercial' => $company->nombre_comercial,
                 'direccion' => $company->direccion,
                 'ubigeo' => $company->ubigeo,
+                'departamento' => $company->departamento,
+                'provincia' => $company->provincia,
+                'distrito' => $company->distrito,
                 'cta_detraccion' => $company->cta_detraccion,
                 'sunat_sol_user' => $company->sunat_sol_user,
                 'has_sol_pass' => ! empty($company->sunat_sol_pass_enc),
@@ -58,6 +63,9 @@ class CompanySettingsController extends Controller
                 'nombre_comercial' => '',
                 'direccion' => '',
                 'ubigeo' => '150101',
+                'departamento' => 'LIMA',
+                'provincia' => 'LIMA',
+                'distrito' => 'LIMA',
                 'cta_detraccion' => '',
                 'sunat_sol_user' => '',
                 'has_sol_pass' => false,
@@ -82,7 +90,15 @@ class CompanySettingsController extends Controller
             'razon_social' => ['required', 'string', 'max:255'],
             'nombre_comercial' => ['nullable', 'string', 'max:255'],
             'direccion' => ['required', 'string', 'max:255'],
-            'ubigeo' => ['required', 'digits:6'],
+            'ubigeo' => [
+                'required',
+                'digits:6',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! UbigeoCatalog::exists((string) $value)) {
+                        $fail('El ubigeo ingresado no existe en el catálogo INEI.');
+                    }
+                },
+            ],
             'cta_detraccion' => ['nullable', 'string', 'max:40'],
             'sunat_sol_user' => ['required', 'string', 'max:50'],
             'sunat_sol_pass' => [
@@ -98,12 +114,17 @@ class CompanySettingsController extends Controller
             'series_numbers.*' => ['nullable', 'integer', 'min:0', 'max:99999999'],
         ]);
 
+        $ubigeoInfo = UbigeoCatalog::find($validated['ubigeo']);
+
         $updateData = [
             'ruc' => $validated['ruc'],
             'razon_social' => $validated['razon_social'],
             'nombre_comercial' => $validated['nombre_comercial'] ?? null,
             'direccion' => $validated['direccion'],
             'ubigeo' => $validated['ubigeo'],
+            'departamento' => $ubigeoInfo['departamento'] ?? null,
+            'provincia' => $ubigeoInfo['provincia'] ?? null,
+            'distrito' => $ubigeoInfo['distrito'] ?? null,
             'cta_detraccion' => $validated['cta_detraccion'] ?? null,
             'sunat_sol_user' => $validated['sunat_sol_user'],
             'sunat_env' => $validated['sunat_env'],
