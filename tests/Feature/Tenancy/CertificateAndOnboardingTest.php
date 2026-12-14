@@ -469,3 +469,14 @@ test('company settings validates INEI ubigeo, auto-fills location columns, and r
     expect($a4Html)->toContain('AYACUCHO - HUAMANGA - AYACUCHO')
         ->and($ticketHtml)->toContain('AYACUCHO - HUAMANGA - AYACUCHO');
 });
+
+test('installFromPkcs12 distinguishes wrong password from unsupported legacy OpenSSL algorithm', function () {
+    $service = app(CertificateService::class);
+
+    $unsupportedMsg = $service->pkcs12ErrorMessage('error:0308010C:digital envelope routines::unsupported');
+    $wrongPassMsg = $service->pkcs12ErrorMessage('error:11800071:PKCS12 routines:PKCS12_parse:mac verify failure');
+
+    expect($unsupportedMsg)->toContain('.pem')
+        ->and($unsupportedMsg)->toContain('openssl pkcs12 -legacy -in cert.pfx -nodes -out cert.pem')
+        ->and($wrongPassMsg)->toBe('No se pudo leer el certificado .pfx/.p12. Verifica la contraseña.');
+});

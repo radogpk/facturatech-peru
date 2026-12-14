@@ -67,11 +67,15 @@ RUN rm -f /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf \
     && mkdir -p /etc/nginx/templates /etc/supervisor/conf.d /etc/supervisor/roles \
     && cp docker/nginx.conf.template /etc/nginx/templates/default.conf.template \
     && cp docker/supervisor/*.conf /etc/supervisor/roles/ \
+    && cp docker/openssl.cnf /etc/ssl/openssl-legacy.cnf \
     && cp docker/entrypoint.sh /usr/local/bin/entrypoint.sh \
-    && sed -i 's/\r$//' /usr/local/bin/entrypoint.sh /etc/supervisor/roles/*.conf /etc/nginx/templates/default.conf.template \
+    && sed -i 's/\r$//' /usr/local/bin/entrypoint.sh /etc/supervisor/roles/*.conf /etc/nginx/templates/default.conf.template /etc/ssl/openssl-legacy.cnf \
     && chmod +x /usr/local/bin/entrypoint.sh \
+    && OPENSSL_CONF=/etc/ssl/openssl-legacy.cnf openssl list -providers | grep -qi legacy \
     && php artisan package:discover --ansi \
     && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
+
+ENV OPENSSL_CONF=/etc/ssl/openssl-legacy.cnf
 
 EXPOSE 10000
 
