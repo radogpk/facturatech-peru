@@ -298,3 +298,9 @@ test('public invoice portal renders Public/InvoiceView with whitelisted props', 
             ->has('invoice.items', 1)
         );
 });
+
+test('inertia config enforces lowercase resources/js/pages path for case-sensitive environments', function () {
+    expect(config('inertia.testing.ensure_pages_exist'))->toBeTrue()
+        ->and(config('inertia.testing.page_paths'))->toBe([resource_path('js/pages')])
+        ->and(config('inertia.page_paths'))->toBe([resource_path('js/pages')]);
+});
