@@ -402,3 +402,81 @@ test('onboarding requires initial sol password and allows setting initial correl
 
     expect($f001->fresh()->current_number)->toBe(120);
 });
+
+test('company settings validates INEI ubigeo, auto-fills location columns, and renders full emitter address on PDF and ticket', function () {
+    $company = Company::factory()->create(['ubigeo' => '150101']);
+    $admin = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
+
+    // Unknown ubigeo is rejected
+    $this->actingAs($admin)
+        ->post('/settings/company', [
+            'ruc' => $company->ruc,
+            'razon_social' => 'TIENDA AYACUCHO SAC',
+            'direccion' => 'JR. 28 DE JULIO 450',
+            'ubigeo' => '999999',
+            'sunat_sol_user' => 'MODDATOS',
+            'sunat_env' => 'beta',
+        ])
+        ->assertSessionHasErrors('ubigeo');
+
+    // Valid Ayacucho ubigeo (050101) auto-populates departamento, provincia, distrito
+    $this->actingAs($admin)
+        ->post('/settings/company', [
+            'ruc' => $company->ruc,
+            'razon_social' => 'TIENDA AYACUCHO SAC',
+            'direccion' => 'JR. 28 DE JULIO 450',
+            'ubigeo' => '050101',
+            'sunat_sol_user' => 'MODDATOS',
+            'sunat_env' => 'beta',
+        ])
+        ->assertRedirect('/settings/company');
+
+    $company->refresh();
+    expect($company->ubigeo)->toBe('050101')
+        ->and($company->departamento)->toBe('AYACUCHO')
+        ->and($company->provincia)->toBe('HUAMANGA')
+        ->and($company->distrito)->toBe('AYACUCHO')
+        ->and($company->locationLabel())->toBe('AYACUCHO - HUAMANGA - AYACUCHO');
+
+    $customer = Customer::factory()->create([
+        'company_id' => $company->id,
+        'doc_type' => '1',
+        'doc_number' => '12345678',
+    ]);
+    $invoice = Invoice::withoutGlobalScopes()->create([
+        'company_id' => $company->id,
+        'customer_id' => $customer->id,
+        'doc_type' => '03',
+        'series' => 'B001',
+        'number' => 1,
+        'issue_date' => now()->toDateString(),
+        'issued_at' => now(),
+        'sunat_deadline_at' => now()->addDays(7),
+        'subtotal' => 100.00,
+        'igv' => 18.00,
+        'total' => 118.00,
+        'hash_cpe' => 'HASH-AYA',
+        'qr_payload' => 'QR-AYA',
+        'xml_path' => 'cpe/aya.xml',
+        'sunat_status' => 'pending_send',
+        'public_token' => 'tok-ayacucho-pdf',
+    ]);
+    $invoice->load(['company', 'customer', 'items', 'relatedInvoice']);
+
+    $a4Html = view('pdf.invoice', ['invoice' => $invoice, 'qrDataUri' => 'data:image/png;base64,'])->render();
+    $ticketHtml = view('pdf.ticket', ['invoice' => $invoice, 'qrDataUri' => 'data:image/png;base64,'])->render();
+
+    expect($a4Html)->toContain('AYACUCHO - HUAMANGA - AYACUCHO')
+        ->and($ticketHtml)->toContain('AYACUCHO - HUAMANGA - AYACUCHO');
+});
+
+test('installFromPkcs12 distinguishes wrong password from unsupported legacy OpenSSL algorithm', function () {
+    $service = app(CertificateService::class);
+
+    $unsupportedMsg = $service->pkcs12ErrorMessage('error:0308010C:digital envelope routines::unsupported');
+    $wrongPassMsg = $service->pkcs12ErrorMessage('error:11800071:PKCS12 routines:PKCS12_parse:mac verify failure');
+
+    expect($unsupportedMsg)->toContain('.pem')
+        ->and($unsupportedMsg)->toContain('openssl pkcs12 -legacy -in cert.pfx -nodes -out cert.pem')
+        ->and($wrongPassMsg)->toBe('No se pudo leer el certificado .pfx/.p12. Verifica la contraseña.');
+});

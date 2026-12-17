@@ -26,6 +26,9 @@
     @endif
     <div>RUC {{ $invoice->company->ruc }}</div>
     <div class="small">{{ $invoice->company->direccion }}</div>
+    @if($invoice->company->locationLabel())
+      <div class="small">{{ $invoice->company->locationLabel() }}</div>
+    @endif
   </div>
 
   <div class="rule"></div>

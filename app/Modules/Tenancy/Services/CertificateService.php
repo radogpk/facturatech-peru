@@ -13,10 +13,18 @@ class CertificateService
 {
     public function installFromPkcs12(Company $company, string $pfxBinary, string $password): CarbonImmutable
     {
+        while (openssl_error_string() !== false) {
+        }
+
         $certs = [];
         if (! @openssl_pkcs12_read($pfxBinary, $certs, $password)) {
+            $errors = [];
+            while (($err = openssl_error_string()) !== false) {
+                $errors[] = $err;
+            }
+
             throw ValidationException::withMessages([
-                'cdt_file' => 'No se pudo leer el certificado .pfx/.p12. Verifica la contraseña.',
+                'cdt_file' => $this->pkcs12ErrorMessage(implode(' | ', $errors)),
             ]);
         }
 
@@ -26,6 +34,20 @@ class CertificateService
         }
 
         return $this->installFromPem($company, $pemContent);
+    }
+
+    public function pkcs12ErrorMessage(string $opensslErrors): string
+    {
+        $lower = strtolower($opensslErrors);
+        $unsupportedPatterns = ['unsupported', '0308010c', 'rc2', 'algorithm', 'fetch failed', 'provider'];
+
+        foreach ($unsupportedPatterns as $pattern) {
+            if (str_contains($lower, $pattern)) {
+                return 'El certificado .pfx/.p12 usa un algoritmo antiguo no soportado por OpenSSL. Súbelo en formato .pem convirtiéndolo con: openssl pkcs12 -legacy -in cert.pfx -nodes -out cert.pem';
+            }
+        }
+
+        return 'No se pudo leer el certificado .pfx/.p12. Verifica la contraseña.';
     }
 
     public function installFromPem(Company $company, string $pemContent): CarbonImmutable

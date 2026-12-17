@@ -27,6 +27,9 @@
           {{ $invoice->company->nombre_comercial }}<br>
         @endif
         {{ $invoice->company->direccion }}
+        @if($invoice->company->locationLabel())
+          <br>{{ $invoice->company->locationLabel() }}
+        @endif
       </td>
       <td width="38%" class="box">
         <strong>RUC: {{ $invoice->company->ruc }}</strong><br>

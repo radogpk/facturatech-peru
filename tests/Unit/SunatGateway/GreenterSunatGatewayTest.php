@@ -536,3 +536,52 @@ test('buildAndSign attaches legend 2006 for 1001 operation without detraction bl
 test('app container resolves SunatGatewayInterface to GreenterSunatGateway', function () {
     expect(app(SunatGatewayInterface::class))->toBeInstanceOf(GreenterSunatGateway::class);
 });
+
+test('buildAndSign emits company departamento, provincia, and distrito from ubigeo 050101 in XML Address', function () {
+    Storage::fake('local');
+    $company = Company::factory()->create([
+        'ruc' => '20600123456',
+        'direccion' => 'JR. 28 DE JULIO 450',
+        'ubigeo' => '050101',
+        'departamento' => 'AYACUCHO',
+        'provincia' => 'HUAMANGA',
+        'distrito' => 'AYACUCHO',
+        'cdt_pem_path' => 'tenants/aya/cert.pem',
+    ]);
+    Storage::disk('local')->put('tenants/aya/cert.pem', generateTestPem());
+
+    $gateway = new GreenterSunatGateway;
+    $result = $gateway->buildAndSign($company, [
+        'doc_type' => '01',
+        'series' => 'F001',
+        'number' => 1,
+        'issue_date' => '2026-12-14',
+        'operation_type' => '0101',
+        'subtotal' => 100.00,
+        'igv' => 18.00,
+        'total' => 118.00,
+        'customer' => [
+            'doc_type' => '6',
+            'doc_number' => '20100000001',
+            'name' => 'CLIENTE CORP SAC',
+        ],
+        'items' => [
+            [
+                'unit_code' => 'NIU',
+                'description' => 'Servicio técnico',
+                'quantity' => 1,
+                'unit_value' => 100.00,
+                'unit_price' => 118.00,
+                'igv_type' => '10',
+                'igv_amount' => 18.00,
+                'line_total' => 118.00,
+            ],
+        ],
+    ]);
+
+    expect($result->xmlContent)
+        ->toContain('050101')
+        ->toContain('<cbc:CountrySubentity>AYACUCHO</cbc:CountrySubentity>')
+        ->toContain('<cbc:CityName>HUAMANGA</cbc:CityName>')
+        ->toContain('<cbc:District>AYACUCHO</cbc:District>');
+});

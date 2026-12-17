@@ -1,10 +1,19 @@
 import { FormErrors } from '@/components/FormErrors';
 import AppLayout from '@/layouts/AppLayout';
-import { CompanySettings } from '@/types';
+import { CompanySettings, UbigeoItem } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
-import { FormEvent, useEffect } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 
-export default function CompanySettingsPage({ company }: { company: CompanySettings }) {
+export default function CompanySettingsPage({
+    company,
+    ubigeos = [],
+}: {
+    company: CompanySettings;
+    ubigeos?: UbigeoItem[];
+}) {
+    const [ubigeoSearch, setUbigeoSearch] = useState('');
+    const [showUbigeoResults, setShowUbigeoResults] = useState(false);
+
     const { data, setData, post, processing, errors } = useForm<{
         ruc: string;
         razon_social: string;
@@ -32,6 +41,25 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
         cdt_password: '',
         series_numbers: Object.fromEntries(company.series.map((s) => [String(s.id), String(s.current_number)])),
     });
+
+    const resolvedUbigeo = useMemo(
+        () => ubigeos.find((u) => u.code === data.ubigeo.trim()) ?? null,
+        [ubigeos, data.ubigeo],
+    );
+
+    const filteredUbigeos = useMemo(() => {
+        const q = ubigeoSearch.trim().toLowerCase();
+        if (!q) return [];
+        return ubigeos
+            .filter(
+                (u) =>
+                    u.code.includes(q) ||
+                    u.distrito.toLowerCase().includes(q) ||
+                    u.provincia.toLowerCase().includes(q) ||
+                    u.departamento.toLowerCase().includes(q),
+            )
+            .slice(0, 12);
+    }, [ubigeos, ubigeoSearch]);
 
     useEffect(() => {
         setData('series_numbers', Object.fromEntries(company.series.map((s) => [String(s.id), String(s.current_number)])));
@@ -65,15 +93,66 @@ export default function CompanySettingsPage({ company }: { company: CompanySetti
                             />
                             {errors.ruc && <p className="text-xs text-red-600">{errors.ruc}</p>}
                         </div>
-                        <div>
-                            <label className="mb-1 block text-xs font-medium text-slate-700">Ubigeo (6 dígitos)</label>
+                        <div className="relative">
+                            <label className="mb-1 block text-xs font-medium text-slate-700">Ubigeo INEI (6 dígitos)</label>
                             <input
                                 type="text"
                                 value={data.ubigeo}
                                 onChange={(e) => setData('ubigeo', e.target.value)}
+                                placeholder="050101"
                                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
                                 required
                             />
+                            {resolvedUbigeo ? (
+                                <p className="mt-1 text-xs font-medium text-emerald-700">
+                                    {resolvedUbigeo.distrito} · {resolvedUbigeo.provincia} · {resolvedUbigeo.departamento}
+                                </p>
+                            ) : company.departamento && company.ubigeo === data.ubigeo ? (
+                                <p className="mt-1 text-xs font-medium text-emerald-700">
+                                    {company.distrito} · {company.provincia} · {company.departamento}
+                                </p>
+                            ) : (
+                                <p className="mt-1 text-xs text-amber-700">Ubigeo no reconocido en catálogo INEI</p>
+                            )}
+                            {errors.ubigeo && <p className="text-xs text-red-600">{errors.ubigeo}</p>}
+
+                            {ubigeos.length > 0 && (
+                                <div className="mt-2">
+                                    <input
+                                        type="search"
+                                        value={ubigeoSearch}
+                                        onFocus={() => setShowUbigeoResults(true)}
+                                        onChange={(e) => {
+                                            setUbigeoSearch(e.target.value);
+                                            setShowUbigeoResults(true);
+                                        }}
+                                        placeholder="Buscar distrito (ej. Ayacucho, Huamanga)..."
+                                        className="w-full rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs"
+                                    />
+                                    {showUbigeoResults && filteredUbigeos.length > 0 && (
+                                        <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg">
+                                            {filteredUbigeos.map((u) => (
+                                                <li key={u.code}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setData('ubigeo', u.code);
+                                                            setUbigeoSearch(`${u.distrito}, ${u.provincia}`);
+                                                            setShowUbigeoResults(false);
+                                                        }}
+                                                        className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-slate-100"
+                                                    >
+                                                        <span>
+                                                            <strong>{u.distrito}</strong> · {u.provincia} ({u.departamento})
+                                                        </span>
+                                                        <span className="font-mono text-slate-500">{u.code}</span>
+                                                    </button>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </div>
+                            )}
                         </div>
                         <div className="sm:col-span-2">
                             <label className="mb-1 block text-xs font-medium text-slate-700">Razón Social</label>

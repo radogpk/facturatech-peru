@@ -25,6 +25,8 @@ Orden recomendado:
 
 > Valida estos pasos con el contador del comercio: SUNAT cambia menús y requisitos con frecuencia.
 
+> **Certificados `.pfx` antiguos:** algunos `.pfx` emitidos en Perú usan algoritmos legacy (RC2-40/3DES). El contenedor Docker ya habilita el proveedor `legacy` de OpenSSL 3; si aun así falla al subirlo, conviértelo a `.pem` con `openssl pkcs12 -legacy -in cert.pfx -nodes -out cert.pem` y sube ese archivo `.pem`.
+
 Mientras llega el certificado, el comercio ya puede probar todo en **beta**: el sistema acepta un certificado de prueba y los datos MODDATOS de SUNAT.
 
 ---
