@@ -8,7 +8,7 @@ return [
         'ensure_bundle_exists' => (bool) env('INERTIA_SSR_ENSURE_BUNDLE_EXISTS', true),
     ],
 
-    'ensure_pages_exist' => true,
+    'ensure_pages_exist' => false,
 
     'page_paths' => [
         resource_path('js/pages'),
